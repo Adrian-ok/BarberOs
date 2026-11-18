@@ -23,14 +23,27 @@ export const links: Route.LinksFunction = () => [
   },
 ];
 
+const scriptTema = `
+  (function () {
+    try {
+      var guardado = localStorage.getItem("tema");
+      var oscuro = guardado
+        ? guardado === "oscuro"
+        : window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.classList.toggle("dark", oscuro);
+    } catch (e) {}
+  })();
+`;
+
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="es" suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <Meta />
         <Links />
+        <script dangerouslySetInnerHTML={{ __html: scriptTema }} />
       </head>
       <body>
         {children}
