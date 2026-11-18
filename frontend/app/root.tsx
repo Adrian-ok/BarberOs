@@ -1,5 +1,6 @@
 import {
   isRouteErrorResponse,
+  data,
   Links,
   Meta,
   Outlet,
@@ -8,7 +9,14 @@ import {
 } from "react-router";
 
 import type { Route } from "./+types/root";
+import { obtenerUsuario } from "./lib/sesion.server";
 import "./app.css";
+
+export async function loader({ request }: Route.LoaderArgs) {
+  return data({ usuario: await obtenerUsuario(request) }, { headers: { "Cache-Control": "no-store" } });
+}
+
+export const headers: Route.HeadersFunction = () => ({ "Cache-Control": "no-store" });
 
 export const links: Route.LinksFunction = () => [
   { rel: "preconnect", href: "https://fonts.googleapis.com" },
@@ -59,16 +67,16 @@ export default function App() {
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
-  let message = "Oops!";
-  let details = "An unexpected error occurred.";
+  let message = "No se pudo cargar la página";
+  let details = "Ocurrió un error inesperado. Intentá nuevamente.";
   let stack: string | undefined;
 
   if (isRouteErrorResponse(error)) {
     message = error.status === 404 ? "404" : "Error";
     details =
       error.status === 404
-        ? "The requested page could not be found."
-        : error.statusText || details;
+        ? "No encontramos la página que buscás."
+        : details;
   } else if (import.meta.env.DEV && error && error instanceof Error) {
     details = error.message;
     stack = error.stack;

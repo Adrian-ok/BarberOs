@@ -1,4 +1,7 @@
 import type { Route } from "./+types/home";
+import { Link, useRouteLoaderData } from "react-router";
+import type { loader } from "../root";
+import { CabeceraSesion } from "../components/cabecera-sesion";
 
 const pasos = [
   {
@@ -30,13 +33,11 @@ export function meta({}: Route.MetaArgs) {
 }
 
 export default function Home() {
+  const { usuario } = useRouteLoaderData<typeof loader>("root") ?? { usuario: null };
   return (
     <div className="min-h-screen bg-white text-neutral-900 dark:bg-gray-950 dark:text-stone-100">
       <main className="mx-auto w-full max-w-5xl px-6 pb-16 sm:px-8">
-        <header className="flex items-center justify-between pt-10 sm:pt-14">
-          <span className="text-lg font-semibold tracking-tight">BarberOs</span>
-          <BotonTema />
-        </header>
+        <CabeceraSesion />
 
         <section className="pt-20 pb-20 sm:pt-32 sm:pb-28">
           <h1 className="max-w-3xl text-[3.25rem] leading-[0.95] font-semibold tracking-[-0.035em] text-balance sm:text-7xl lg:text-8xl">
@@ -47,15 +48,14 @@ export default function Home() {
             menos de un minuto.
           </p>
           <div className="mt-10 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-5">
-            <button
-              type="button"
-              disabled
-              className="w-full rounded-full border border-transparent bg-blue-700 px-7 py-3.5 text-sm font-medium text-white transition-colors hover:bg-blue-800 disabled:cursor-not-allowed disabled:border-blue-700/25 disabled:bg-blue-700/10 disabled:text-blue-800 sm:w-auto dark:bg-blue-600 dark:hover:bg-blue-500 dark:disabled:border-blue-400/25 dark:disabled:bg-blue-400/10 dark:disabled:text-blue-300"
+            <Link
+              to={usuario ? "/cuenta" : "/login?redirectTo=/cuenta"}
+              className="w-full rounded-full bg-blue-700 px-7 py-3.5 text-center text-sm font-medium text-white transition-colors hover:bg-blue-800 sm:w-auto dark:bg-blue-600 dark:hover:bg-blue-500"
             >
               Reservar turno
-            </button>
+            </Link>
             <p className="text-sm text-neutral-500 dark:text-neutral-400">
-              Reservas en línea disponibles próximamente.
+              {usuario ? "Consultá tu cuenta. Las reservas llegan pronto." : "Ingresá a tu cuenta. Las reservas llegan pronto."}
             </p>
           </div>
         </section>
@@ -102,53 +102,5 @@ export default function Home() {
         </footer>
       </main>
     </div>
-  );
-}
-
-function BotonTema() {
-  function alternarTema() {
-    const oscuro = document.documentElement.classList.toggle("dark");
-
-    try {
-      localStorage.setItem("tema", oscuro ? "oscuro" : "claro");
-    } catch {
-      // Si el navegador bloquea el almacenamiento, el cambio dura solo la sesión.
-    }
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={alternarTema}
-      aria-label="Cambiar entre modo claro y oscuro"
-      title="Cambiar tema"
-      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-neutral-200 text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 focus-visible:outline-none dark:border-white/15 dark:text-neutral-300 dark:hover:bg-white/10 dark:hover:text-white dark:focus-visible:ring-blue-400 dark:focus-visible:ring-offset-gray-950"
-    >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-4 w-4 dark:hidden"
-      >
-        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-      </svg>
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="hidden h-4 w-4 dark:block"
-      >
-        <circle cx="12" cy="12" r="4" />
-        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-      </svg>
-    </button>
   );
 }

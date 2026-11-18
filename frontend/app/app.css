@@ -19,3 +19,9 @@ html,
 body {
   @apply bg-white dark:bg-gray-950;
 }
+
+a:focus-visible,
+button:focus-visible,
+input[type="checkbox"]:focus-visible {
+  @apply outline-2 outline-offset-4 outline-blue-700 dark:outline-blue-400;
+}

@@ -1,0 +1,59 @@
+export interface Usuario {
+  id: string;
+  email: string;
+  rol: "cliente" | "barbero" | "administrador";
+  nombre: string | null;
+  telefono: string | null;
+}
+
+export interface ErrorApi {
+  error: { message: string; campos?: Record<string, string> };
+}
+
+export async function api(request: Request, ruta: string, body?: unknown): Promise<Response> {
+  const headers = new Headers();
+  const cookie = request.headers.get("Cookie");
+  if (cookie) headers.set("Cookie", cookie);
+  if (body !== undefined) {
+    // Los formularios solo aceptan envíos desde el mismo origen.
+    const origin = request.headers.get("Origin");
+    if (origin && origin !== new URL(request.url).origin) {
+      throw new Response("Origen de la solicitud no permitido.", { status: 403 });
+    }
+    headers.set("Content-Type", "application/json");
+  }
+  try {
+    return await fetch(`${import.meta.env.VITE_API_URL || "http://localhost:3000"}/api${ruta}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),
+      cache: "no-store",
+      redirect: "error",
+    });
+  } catch {
+    console.error("[api] No se pudo conectar con el backend.");
+    return Response.json(
+      { error: { message: "No pudimos conectar con el servidor. Intentá nuevamente." } },
+      { status: 503 },
+    );
+  }
+}
+
+export function headersSesion(response: Response): Headers {
+  const headers = new Headers({ "Cache-Control": "no-store" });
+  for (const cookie of response.headers.getSetCookie()) headers.append("Set-Cookie", cookie);
+  return headers;
+}
+
+export async function errorApi(response: Response): Promise<ErrorApi["error"]> {
+  if (response.status >= 500) {
+    return { message: "No pudimos completar la solicitud. Intentá nuevamente." };
+  }
+  try {
+    const body = await response.json() as ErrorApi;
+    return body.error ?? { message: "No se pudo completar la solicitud." };
+  } catch {
+    return { message: "No se pudo completar la solicitud." };
+  }
+}
