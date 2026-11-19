@@ -10,6 +10,15 @@ export interface ErrorApi {
   error: { message: string; campos?: Record<string, string> };
 }
 
+export interface UsuarioAdministrado extends Usuario {
+  activo: boolean;
+}
+
+export interface ListadoUsuarios {
+  usuarios: UsuarioAdministrado[];
+  paginacion: { pagina: number; porPagina: number; total: number; totalPaginas: number };
+}
+
 export async function api(request: Request, ruta: string, body?: unknown): Promise<Response> {
   const headers = new Headers();
   const cookie = request.headers.get("Cookie");

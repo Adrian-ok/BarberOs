@@ -7,14 +7,15 @@ export const passwordSchema = z.string()
   .regex(/[^\p{L}\p{N}\s]/u, 'La contraseña debe incluir un símbolo.')
   .refine((value) => Buffer.byteLength(value, 'utf8') <= 72, 'La contraseña no puede superar los 72 bytes.');
 export const nombreSchema = z.string().trim().min(2, 'Ingresá tu nombre completo.').max(120);
+export const telefonoSchema = z.string().trim().max(30)
+  .regex(/^[+\d\s().-]+$/, 'Ingresá un teléfono válido.')
+  .refine((value) => value.replace(/\D/g, '').length >= 6, 'El teléfono debe incluir al menos 6 dígitos.');
 
 export const registroSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
   nombre: nombreSchema,
-  telefono: z.string().trim().max(30)
-    .regex(/^[+\d\s().-]+$/, 'Ingresá un teléfono válido.')
-    .refine((value) => value.replace(/\D/g, '').length >= 6, 'El teléfono debe incluir al menos 6 dígitos.'),
+  telefono: telefonoSchema,
 });
 
 export const loginSchema = z.object({

@@ -105,12 +105,62 @@ El frontend usa loaders/actions de React Router: reenvía `Cookie` al backend y
 propaga `Set-Cookie` al navegador al ingresar/salir. Configurar `VITE_API_URL`
 en `frontend/.env` si el backend no está en `http://localhost:3000`
 (ver `frontend/.env.example`). No se guarda el token en `localStorage`.
-Las rutas son `/login`, `/registro`, `/cuenta`, `/barbero`, `/admin` y `/logout`
-(solo un POST cierra sesión).
+Las rutas son `/login`, `/registro`, `/cuenta`, `/cliente`, `/barbero`, `/admin`,
+`/admin/usuarios` y `/logout` (solo un POST cierra sesión). El acceso para cerrar
+sesión está únicamente en Mi cuenta.
 
-Límites de esta entrega: sin recuperación/verificación de email, cambio de contraseña,
-refresh token ni límite de intentos (pendiente frente a fuerza bruta). Logout elimina
-la cookie, pero no revoca una copia del JWT antes de su vencimiento.
+Límites de esta entrega: sin recuperación/verificación de email, cambio de contraseña
+autogestionado para clientes/barberos, refresh token ni límite de intentos.
+Logout elimina la cookie, pero no revoca una copia del JWT antes de su vencimiento.
+El cambio administrativo de contraseña tampoco revoca sesiones existentes.
+
+### Administración de usuarios
+
+Todas las rutas requieren sesión de administrador y devuelven `Cache-Control: no-store`.
+
+| Método | Ruta | Resultado |
+| --- | --- | --- |
+| `GET` | `/api/usuarios` | `{ usuarios, paginacion }`: listado filtrado, 10 usuarios por página |
+| `POST` | `/api/usuarios` | `201`: crea cuenta y perfil en una transacción |
+| `POST` | `/api/usuarios/:id/editar` | Actualiza email y datos del perfil |
+| `POST` | `/api/usuarios/:id/clave` | Establece una nueva contraseña |
+| `POST` | `/api/usuarios/:id/estado` | Habilita o deshabilita sin eliminar registros |
+
+El listado acepta estos parámetros de consulta opcionales:
+
+| Parámetro | Valores / comportamiento |
+| --- | --- |
+| `busqueda` | Coincidencia parcial literal en nombre o email, sin distinguir mayúsculas; máximo 254 caracteres |
+| `rol` | `cliente`, `barbero`, `administrador` o vacío para todos |
+| `estado` | `habilitado`, `deshabilitado` o vacío para todos; usa el estado efectivo de cuenta y perfil |
+| `pagina` | Entero positivo, por defecto `1`; si excede el total, devuelve la última página disponible |
+
+Ejemplo: `/api/usuarios?busqueda=ana&rol=cliente&estado=habilitado&pagina=2`.
+Cada usuario incluye `id`, `email`, `rol`, `nombre`, `telefono` y `activo`.
+La respuesta incluye `paginacion: { pagina, porPagina: 10, total, totalPaginas }`.
+Sin resultados devuelve `usuarios: []`, `total: 0`, `pagina: 1` y `totalPaginas: 1`.
+Los parámetros inválidos responden `400`. Total y filas se consultan en una misma
+instantánea, ordenados por creación descendente e ID para una paginación estable.
+
+- Alta: `email`, `password`, `rol` (`cliente`, `barbero` o `administrador`).
+  Clientes requieren además `nombre` y `telefono`; barberos, `nombre`.
+- Edición: `email` y los mismos campos de perfil. El rol es fijo y no se admite
+  en la edición. Los administradores se identifican por email.
+- Contraseña: `{ "password": "UnaNuevaClave!2026" }`, con las reglas del registro.
+- Estado: `{ "activo": false }` o `{ "activo": true }`. En barberos se actualizan
+  juntos `usuarios.activo` y `barberos.activo`.
+- No se permite deshabilitar la cuenta propia. Las cuentas deshabilitadas conservan
+  su email reservado y dejan de acceder en la siguiente solicitud autenticada.
+- No existe operación de eliminación. Los cambios responden `{ mensaje }`.
+- Errores adicionales: `404` usuario inexistente y `403` autodeshabilitación.
+
+La pantalla `/admin/usuarios` ofrece altas, edición, contraseña y estado mediante
+modales. El menú compartido de administración está debajo del título y del botón
+de tema, con accesos a Panel, Usuarios y Mi cuenta. Los filtros se aplican con
+Filtrar o Enter; Limpiar restablece el listado. Filtros y página se guardan en la URL,
+se conservan tras modificar usuarios y se vuelve a la primera página al filtrar.
+La tabla mantiene columnas en móvil con desplazamiento horizontal. Las acciones
+usan iconos con nombres accesibles; la paginación muestra rango, total y Anterior/Siguiente.
 
 ### `GET /api/health`
 
@@ -169,6 +219,7 @@ src/
 ├── middlewares/             # autenticación, roles, errores y 404
 ├── modules/auth/            # registro, login, logout y perfil
 ├── modules/health/          # rutas, controlador y servicio del healthcheck
+├── modules/usuarios/        # administración de cuentas y perfiles, sin eliminación
 ├── routes/index.ts          # router raíz montado en /api
 └── utils/app-error.ts       # error de aplicación con statusCode
 ```

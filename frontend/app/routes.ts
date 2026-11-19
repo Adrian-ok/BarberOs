@@ -9,4 +9,5 @@ export default [
   route("cliente", "routes/cliente.tsx"),
   route("barbero", "routes/barbero.tsx"),
   route("admin", "routes/admin.tsx"),
+  route("admin/usuarios", "routes/admin-usuarios.tsx"),
 ] satisfies RouteConfig;
