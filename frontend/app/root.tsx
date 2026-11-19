@@ -9,11 +9,12 @@ import {
 } from "react-router";
 
 import type { Route } from "./+types/root";
-import { obtenerUsuario } from "./lib/sesion.server";
+import { homePorRol, obtenerUsuario } from "./lib/sesion.server";
 import "./app.css";
 
 export async function loader({ request }: Route.LoaderArgs) {
-  return data({ usuario: await obtenerUsuario(request) }, { headers: { "Cache-Control": "no-store" } });
+  const usuario = await obtenerUsuario(request);
+  return data({ usuario, panel: usuario ? homePorRol(usuario.rol) : null }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export const headers: Route.HeadersFunction = () => ({ "Cache-Control": "no-store" });

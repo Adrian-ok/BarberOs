@@ -3,8 +3,8 @@
 ## Estado actual
 
 - Frontend React Router 8 SSR + Vite + Tailwind: home, `/login`, `/registro`, `/cuenta`,
-  placeholders `/barbero` y `/admin`, y action POST `/logout`.
-- Home con header de sesión y CTA a login o cuenta; las reservas siguen pendientes.
+  paneles `/cliente`, `/barbero` y `/admin`, y action POST `/logout`.
+- Home con header de sesión y CTA a login o al panel del rol; las reservas siguen pendientes.
 - Backend Express 5 + TypeScript + `pg`: healthcheck y `/api/auth/register|login|logout|me`.
 - Base local `barber_os` accesible con `backend/.env`; migración inicial aplicada.
 - Tablas UUID: `usuarios`, `clientes`, `barberos`; historial `schema_migrations`.
@@ -26,8 +26,9 @@
   inactiva también bloquea acceso. Middleware `autorizarRoles` listo para nuevos módulos.
 - Loaders/actions llaman al backend, reenvían Cookie y propagan Set-Cookie al ingresar/salir.
   `VITE_API_URL` usa `http://localhost:3000` por defecto. JWT nunca en localStorage.
-- `/cuenta` acepta cualquier rol; cliente → cuenta, barbero → barbero, admin → admin.
-  Acceso sin sesión vuelve a login; rol incorrecto vuelve a su panel.
+- Login y accesos redirigen por rol a su panel: cliente `/cliente`, barbero `/barbero`,
+  admin `/admin`; `/cuenta` queda como datos personales para cualquier rol.
+- Acceso sin sesión vuelve a login; rol incorrecto vuelve a su panel.
 - UI mantiene Inter, monocromo y azul, `lang="es"` y diseño responsive.
   `BotonTema` compartido usa `.dark` y localStorage["tema"]; script del root evita parpadeo.
 - Solo se añadieron los @types aprobados de cookie-parser y jsonwebtoken.

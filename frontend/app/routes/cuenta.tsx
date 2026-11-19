@@ -30,7 +30,7 @@ export default function Cuenta({ loaderData: { usuario, panel } }: Route.Compone
               <dd className="break-words font-medium">{value}</dd>
             </div>)}
           </dl>
-          {usuario.rol === "cliente" ? <p className="mt-6 text-sm text-neutral-600 dark:text-neutral-400">Las reservas en línea estarán disponibles próximamente.</p> : <Link to={panel} className={`mt-6 inline-block ${enlaceAuth}`}>Ir a mi panel</Link>}
+          <Link to={panel} className={`mt-6 inline-block ${enlaceAuth}`}>Ir a mi panel</Link>
           <Form method="post" action="/logout" className="mt-8">
             <button className="rounded-full border border-neutral-300 px-6 py-3 text-sm font-medium hover:bg-neutral-100 dark:border-white/20 dark:hover:bg-white/10">Cerrar sesión</button>
           </Form>

@@ -6,6 +6,7 @@ export default [
   route("registro", "routes/registro.tsx"),
   route("logout", "routes/logout.tsx"),
   route("cuenta", "routes/cuenta.tsx"),
+  route("cliente", "routes/cliente.tsx"),
   route("barbero", "routes/barbero.tsx"),
   route("admin", "routes/admin.tsx"),
 ] satisfies RouteConfig;

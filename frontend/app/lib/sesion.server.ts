@@ -2,7 +2,7 @@ import { redirect } from "react-router";
 import { api, type Usuario } from "./api.server";
 
 export function homePorRol(rol: Usuario["rol"]): string {
-  return rol === "administrador" ? "/admin" : rol === "barbero" ? "/barbero" : "/cuenta";
+  return rol === "administrador" ? "/admin" : rol === "barbero" ? "/barbero" : "/cliente";
 }
 
 export function redirectSeguro(destino: string | null, fallback: string): string {

@@ -33,7 +33,7 @@ export function meta({}: Route.MetaArgs) {
 }
 
 export default function Home() {
-  const { usuario } = useRouteLoaderData<typeof loader>("root") ?? { usuario: null };
+  const { usuario, panel } = useRouteLoaderData<typeof loader>("root") ?? { usuario: null, panel: null };
   return (
     <div className="min-h-screen bg-white text-neutral-900 dark:bg-gray-950 dark:text-stone-100">
       <main className="mx-auto w-full max-w-5xl px-6 pb-16 sm:px-8">
@@ -49,13 +49,13 @@ export default function Home() {
           </p>
           <div className="mt-10 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-5">
             <Link
-              to={usuario ? "/cuenta" : "/login?redirectTo=/cuenta"}
+              to={usuario && panel ? panel : "/login"}
               className="w-full rounded-full bg-blue-700 px-7 py-3.5 text-center text-sm font-medium text-white transition-colors hover:bg-blue-800 sm:w-auto dark:bg-blue-600 dark:hover:bg-blue-500"
             >
               Reservar turno
             </Link>
             <p className="text-sm text-neutral-500 dark:text-neutral-400">
-              {usuario ? "Consultá tu cuenta. Las reservas llegan pronto." : "Ingresá a tu cuenta. Las reservas llegan pronto."}
+              {usuario ? "Entrá a tu panel. Las reservas llegan pronto." : "Ingresá a tu cuenta. Las reservas llegan pronto."}
             </p>
           </div>
         </section>

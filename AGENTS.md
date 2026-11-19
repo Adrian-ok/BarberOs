@@ -11,7 +11,7 @@ Su objetivo es organizar las reservas, reducir los tiempos de espera y mejorar e
 - Levantar servidor frontend y backend con `npm run dev`
 ## Convenciones
 - Textos de la interfaz en español.
-- Código simple, nombres descriptivos y comentarios solo donde aporten.
+- Código simple pero profesional, nombres descriptivos y comentarios solo donde aporten.
 - Componentes pequeños y reutilizables.
 - Diseño limpio y responsive; cualquier pantalla nueva debe verse bien en el móvil.
 ## Forma de trabajar
@@ -27,6 +27,8 @@ Su objetivo es organizar las reservas, reducir los tiempos de espera y mejorar e
 ## Límites
 - ✅ Siempre: respetar las reglas de negocio, mantener los textos en español.
 - ✅ Siempre: actualizar `MEMORY.md` al terminar una tarea.
+- ✅ Siempre: siempre que este en modo plan, realiza las preguntas necesarias para mejorar la respuesta.
+- ✅ Siempre: cuando terminas build, cierra los servidores de desarrollo backend y frontend.
 - ⚠ Pregunta antes: crear archivos nuevos, cambiar el formato de los datos guardados.
 - 🚫 Nunca: añadir dependencias, frameworks o un paso de build, sin antes consultar.
 ## Verificación
