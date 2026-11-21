@@ -106,8 +106,8 @@ propaga `Set-Cookie` al navegador al ingresar/salir. Configurar `VITE_API_URL`
 en `frontend/.env` si el backend no está en `http://localhost:3000`
 (ver `frontend/.env.example`). No se guarda el token en `localStorage`.
 Las rutas son `/login`, `/registro`, `/cuenta`, `/cliente`, `/barbero`, `/admin`,
-`/admin/usuarios`, `/admin/servicios` y `/logout` (solo un POST cierra sesión). El acceso para cerrar
-sesión está únicamente en Mi cuenta.
+`/admin/usuarios`, `/admin/servicios`, `/admin/barberos`, `/admin/barberos/:id` y `/logout`
+(solo un POST cierra sesión). El acceso para cerrar sesión está únicamente en Mi cuenta.
 
 Límites de esta entrega: sin recuperación/verificación de email, cambio de contraseña
 autogestionado para clientes/barberos, refresh token ni límite de intentos.
@@ -156,7 +156,7 @@ instantánea, ordenados por creación descendente e ID para una paginación esta
 
 La pantalla `/admin/usuarios` ofrece altas, edición, contraseña y estado mediante
 modales. El menú compartido de administración está debajo del título y del botón
-de tema, con accesos a Panel, Usuarios, Servicios y Mi cuenta. Los filtros se aplican con
+de tema, con accesos a Panel, Usuarios, Servicios, Barberos y Mi cuenta. Los filtros se aplican con
 Filtrar o Enter; Limpiar restablece el listado. Filtros y página se guardan en la URL,
 se conservan tras modificar usuarios y se vuelve a la primera página al filtrar.
 La tabla mantiene columnas en móvil con desplazamiento horizontal. Las acciones
@@ -211,6 +211,74 @@ con formato argentino, duración en minutos, estado e iconos accesibles. Conserv
 en móvil con desplazamiento horizontal. Filtrar/Enter, Limpiar y Anterior/Siguiente
 mantienen su estado en la URL; modificar un servicio conserva filtros y ajusta páginas vacías.
 La asignación de barberos y las reservas quedan fuera de este módulo.
+
+### Configuración de barberos
+
+`npm run db:migrate` aplica `003_configuracion_barberos.sql`: relaciones
+`barbero_servicios` y bloques de `horarios_laborales`. No copia horarios generales
+ni asigna servicios a los barberos existentes o nuevos. No requiere dependencias nuevas.
+
+Todas las operaciones requieren sesión de administrador y responden `Cache-Control: no-store`.
+El identificador de las rutas es **`barberos.id`**, no `usuarios.id`.
+
+| Método | Ruta | Resultado |
+| --- | --- | --- |
+| `GET` | `/api/barberos` | `{ barberos, paginacion }`, 10 filas por página |
+| `GET` | `/api/barberos/:id` | `{ barbero, servicios, horarios }`: ficha y opciones de configuración |
+| `POST` | `/api/barberos/:id/servicios` | Reemplaza la selección de servicios del barbero |
+| `POST` | `/api/barberos/:id/jornada` | Reemplaza los tramos de un solo día de la semana |
+
+- El listado acepta `busqueda` (nombre/email parcial literal, máximo 254 caracteres),
+  `estado` (`activo`, `inactivo` o vacío) y `pagina` (entero positivo, por defecto 1).
+  Ordena por nombre e ID; ajusta páginas fuera del total y devuelve página 1 de 1 si está vacío.
+- Cada barbero incluye `id`, `usuario_id`, `nombre`, `email` y `activo` efectivo:
+  cuenta y ficha deben estar activas. El listado añade `servicios_habilitados`
+  (servicios activos asignados) y `dias_laborales` (días con al menos un tramo).
+- El detalle devuelve los servicios activos del catálogo y los inactivos ya asignados.
+  Cada opción incluye `id`, `nombre`, `activo` y `asignado`.
+- La selección se envía como `{ "servicios": ["uuid-del-servicio"] }`. Se puede vaciar
+  con `{ "servicios": [] }`. Rechaza IDs repetidos, inexistentes o nuevos servicios inactivos.
+  Los ya asignados que se desactiven pueden conservarse o quitarse. Si se conservan,
+  recuperan la habilitación al reactivarse en el catálogo.
+- Los horarios corresponden a la semana habitual, en hora local de la barbería;
+  `dia_semana` es un número de 1 (lunes) a 6 (sábado). Las horas son strings `HH:mm`,
+  de 08:00 a 20:00, con precisión al minuto y fin posterior al inicio.
+  No se permiten tramos superpuestos ni duplicados, pero sí tramos contiguos.
+
+Ejemplo de jornada con dos tramos:
+
+```json
+{
+  "dia_semana": 1,
+  "bloques": [
+    { "hora_inicio": "08:10", "hora_fin": "12:30" },
+    { "hora_inicio": "15:00", "hora_fin": "19:45" }
+  ]
+}
+```
+
+`{ "dia_semana": 2, "bloques": [] }` deja el martes **Sin jornada**, sin modificar
+los demás días. Un día no configurado no aplica automáticamente 08:00–20:00.
+El detalle devuelve cada tramo con `id`, `dia_semana`, `hora_inicio` y `hora_fin`.
+
+Los guardados reemplazan la selección o el día completo en una transacción,
+serializados mediante bloqueo de la fila del barbero. Las horas se validan antes
+de reemplazar; cualquier error conserva la configuración anterior. La selección
+bloquea los servicios consultados mientras valida su estado. Dos guardados del mismo
+día no mezclan bloques: prevalece el último; guardados de distintos días se conservan.
+Las escrituras directas SQL deben respetar también la validación de superposición
+y la serialización usadas por este módulo.
+
+Errores: `400` datos inválidos (incluye errores por tramo en `campos`), `401` sin sesión,
+`403` rol incorrecto, `404` barbero inexistente, `409` selección de servicios no disponible.
+No se crean ni eliminan cuentas desde este módulo. La gestión de cuentas permanece
+en Usuarios; deshabilitar un barbero conserva sus asignaciones y su semana laboral.
+
+El menú abre `/admin/barberos`, con tabla móvil desplazable, filtros en URL y acceso
+por icono a `/admin/barberos/:id`. La ficha conserva el enlace al listado filtrado.
+Los servicios se eligen en un modal y cada día se edita en su propio modal con
+Añadir/Quitar tramo. Cerrar sin guardar no modifica nada. Se mantienen temas y navegación
+por teclado. Los bloqueos por fecha, las reservas y el cálculo de disponibilidad son futuros módulos.
 
 ### `GET /api/health`
 
@@ -271,6 +339,7 @@ src/
 ├── modules/health/          # rutas, controlador y servicio del healthcheck
 ├── modules/usuarios/        # administración de cuentas y perfiles, sin eliminación
 ├── modules/servicios/       # catálogo, precios de referencia, duración y estado
+├── modules/barberos/        # servicios habilitados y jornadas habituales por día
 ├── routes/index.ts          # router raíz montado en /api
 └── utils/app-error.ts       # error de aplicación con statusCode
 ```

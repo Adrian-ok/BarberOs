@@ -32,6 +32,32 @@ export interface ListadoServicios {
   paginacion: ListadoUsuarios["paginacion"];
 }
 
+export interface Barbero {
+  id: string;
+  usuario_id: string;
+  nombre: string;
+  email: string;
+  activo: boolean;
+}
+
+export interface ListadoBarberos {
+  barberos: (Barbero & { servicios_habilitados: number; dias_laborales: number })[];
+  paginacion: ListadoUsuarios["paginacion"];
+}
+
+export interface HorarioLaboral {
+  id: string;
+  dia_semana: number;
+  hora_inicio: string;
+  hora_fin: string;
+}
+
+export interface DetalleBarbero {
+  barbero: Barbero;
+  servicios: { id: string; nombre: string; activo: boolean; asignado: boolean }[];
+  horarios: HorarioLaboral[];
+}
+
 export async function api(request: Request, ruta: string, body?: unknown): Promise<Response> {
   const headers = new Headers();
   const cookie = request.headers.get("Cookie");
