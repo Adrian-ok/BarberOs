@@ -14,7 +14,7 @@ export function PaginaAdmin({ titulo, descripcion, children }: {
           <BotonTema />
         </div>
         <nav aria-label="Administración" className="mt-7 flex flex-wrap gap-x-6 border-b border-neutral-200 text-sm dark:border-white/15">
-          {[["/admin", "Panel"], ["/admin/usuarios", "Usuarios"], ["/cuenta", "Mi cuenta"]].map(([to, label]) =>
+          {[["/admin", "Panel"], ["/admin/usuarios", "Usuarios"], ["/admin/servicios", "Servicios"], ["/cuenta", "Mi cuenta"]].map(([to, label]) =>
             <NavLink key={to} to={to} end className={({ isActive }) =>
               `border-b-2 px-1 py-3 font-medium ${isActive ? "border-blue-700 text-blue-700 dark:border-blue-400 dark:text-blue-400" : "border-transparent text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"}`}>
               {label}

@@ -19,6 +19,19 @@ export interface ListadoUsuarios {
   paginacion: { pagina: number; porPagina: number; total: number; totalPaginas: number };
 }
 
+export interface Servicio {
+  id: string;
+  nombre: string;
+  precio_referencia: string;
+  duracion_minutos: number;
+  activo: boolean;
+}
+
+export interface ListadoServicios {
+  servicios: Servicio[];
+  paginacion: ListadoUsuarios["paginacion"];
+}
+
 export async function api(request: Request, ruta: string, body?: unknown): Promise<Response> {
   const headers = new Headers();
   const cookie = request.headers.get("Cookie");

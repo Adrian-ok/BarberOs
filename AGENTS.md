@@ -29,7 +29,20 @@ Su objetivo es organizar las reservas, reducir los tiempos de espera y mejorar e
 - ✅ Siempre: actualizar `MEMORY.md` al terminar una tarea.
 - ✅ Siempre: siempre que este en modo plan, realiza las preguntas necesarias para mejorar la respuesta.
 - ✅ Siempre: cuando terminas build, cierra los servidores de desarrollo backend y frontend.
+- ✅ Siempre: utiliza las credenciales de acceso de AGENTS.md, para realizar pruebas.
 - ⚠ Pregunta antes: crear archivos nuevos, cambiar el formato de los datos guardados.
 - 🚫 Nunca: añadir dependencias, frameworks o un paso de build, sin antes consultar.
+- 🚫 Nunca: crear nuevos usuarios para pruebas.
+## Credenciales de acceso para pruebas.
+1. Administrador:
+    - Email: admin@example.com
+    - Password: Admin123!
+2. Barbero:
+    - Email: barbero1@example.com
+    - Password: Admin123!
+3. Cliente:
+    - Email: cliente1@example.com
+    - Password: Admin123! 
+
 ## Verificación
 - No hay tests ni lint. Probar abriendo el proyecto en el navegador.

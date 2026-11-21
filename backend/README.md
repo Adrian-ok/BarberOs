@@ -106,7 +106,7 @@ propaga `Set-Cookie` al navegador al ingresar/salir. Configurar `VITE_API_URL`
 en `frontend/.env` si el backend no está en `http://localhost:3000`
 (ver `frontend/.env.example`). No se guarda el token en `localStorage`.
 Las rutas son `/login`, `/registro`, `/cuenta`, `/cliente`, `/barbero`, `/admin`,
-`/admin/usuarios` y `/logout` (solo un POST cierra sesión). El acceso para cerrar
+`/admin/usuarios`, `/admin/servicios` y `/logout` (solo un POST cierra sesión). El acceso para cerrar
 sesión está únicamente en Mi cuenta.
 
 Límites de esta entrega: sin recuperación/verificación de email, cambio de contraseña
@@ -156,11 +156,61 @@ instantánea, ordenados por creación descendente e ID para una paginación esta
 
 La pantalla `/admin/usuarios` ofrece altas, edición, contraseña y estado mediante
 modales. El menú compartido de administración está debajo del título y del botón
-de tema, con accesos a Panel, Usuarios y Mi cuenta. Los filtros se aplican con
+de tema, con accesos a Panel, Usuarios, Servicios y Mi cuenta. Los filtros se aplican con
 Filtrar o Enter; Limpiar restablece el listado. Filtros y página se guardan en la URL,
 se conservan tras modificar usuarios y se vuelve a la primera página al filtrar.
 La tabla mantiene columnas en móvil con desplazamiento horizontal. Las acciones
 usan iconos con nombres accesibles; la paginación muestra rango, total y Anterior/Siguiente.
+
+### Administración de servicios
+
+Aplicar `npm run db:migrate` para crear `servicios` mediante `002_servicios.sql`.
+La migración es repetible y no precarga servicios. No se requieren dependencias nuevas.
+
+Todas las rutas requieren sesión de administrador y responden `Cache-Control: no-store`.
+
+| Método | Ruta | Resultado |
+| --- | --- | --- |
+| `GET` | `/api/servicios` | `{ servicios, paginacion }`, 10 filas por página |
+| `POST` | `/api/servicios` | `201`: crea un servicio activo |
+| `POST` | `/api/servicios/:id/editar` | Actualiza nombre, precio y duración sin cambiar su estado |
+| `POST` | `/api/servicios/:id/estado` | Desactiva o reactiva; nunca elimina el registro |
+
+Alta y edición:
+
+```json
+{
+  "nombre": "Corte clásico",
+  "precio_referencia": "8500.50",
+  "duracion_minutos": 20
+}
+```
+
+- Nombre obligatorio de 2 a 120 caracteres, sin espacios en los extremos y único sin
+  distinguir mayúsculas. Un servicio inactivo también reserva su nombre.
+- Precio en ARS, desde cero y hasta `9999999999.99`, con hasta dos decimales. Se persiste
+  como `numeric(12,2)` y la API lo devuelve como **string decimal** para mantener exactitud.
+  La entrada admite string (punto o coma decimal, sin separadores de miles) o número JSON.
+  Es un precio de referencia, no el importe obligatorio del cobro.
+- Duración: minutos enteros positivos, hasta el límite de `integer` de PostgreSQL;
+  admite número o string entero. No necesita ser múltiplo de 15.
+- Estado: `{ "activo": false }` desactiva; `{ "activo": true }` reactiva.
+- Cada fila incluye `id`, `nombre`, `precio_referencia`, `duracion_minutos` y `activo`.
+- Filtros GET: `busqueda` (parcial literal por nombre, máximo 120 caracteres),
+  `estado` (`activo`, `inactivo` o vacío) y `pagina` (entero positivo; por defecto 1).
+- Orden alfabético sin distinguir mayúsculas, con ID como desempate. El total y las
+  filas usan la misma instantánea SQL. `paginacion` tiene `pagina`, `porPagina: 10`,
+  `total`, `totalPaginas`; sin resultados devuelve página 1 de 1. Una página que excede
+  el total se ajusta a la última disponible.
+- Errores: `400` datos inválidos, `401` sin sesión, `403` rol no autorizado,
+  `404` servicio inexistente, `409` nombre duplicado. No existe operación DELETE.
+
+`/admin/servicios` reutiliza el menú y los modales existentes. Crear, editar y cambiar
+estado se realizan en modales con validación y confirmación. La tabla muestra precios
+con formato argentino, duración en minutos, estado e iconos accesibles. Conserva columnas
+en móvil con desplazamiento horizontal. Filtrar/Enter, Limpiar y Anterior/Siguiente
+mantienen su estado en la URL; modificar un servicio conserva filtros y ajusta páginas vacías.
+La asignación de barberos y las reservas quedan fuera de este módulo.
 
 ### `GET /api/health`
 
@@ -220,6 +270,7 @@ src/
 ├── modules/auth/            # registro, login, logout y perfil
 ├── modules/health/          # rutas, controlador y servicio del healthcheck
 ├── modules/usuarios/        # administración de cuentas y perfiles, sin eliminación
+├── modules/servicios/       # catálogo, precios de referencia, duración y estado
 ├── routes/index.ts          # router raíz montado en /api
 └── utils/app-error.ts       # error de aplicación con statusCode
 ```
