@@ -58,6 +58,32 @@ export interface DetalleBarbero {
   horarios: HorarioLaboral[];
 }
 
+export interface OpcionesReserva {
+  servicios: Pick<Servicio, "id" | "nombre" | "precio_referencia" | "duracion_minutos">[];
+  barberos: { id: string; nombre: string }[];
+  zonaHoraria: string;
+  hoy: string;
+  dias: { fecha: string; horas: { inicio: string; fin: string }[] }[];
+}
+
+export interface ComprobanteReserva {
+  id: string;
+  estado: "confirmada" | "cancelada" | "atendida" | "ausente";
+  servicio: string;
+  barbero: string;
+  cliente: string;
+  fecha: string;
+  hora_inicio: string;
+  hora_fin: string;
+  duracion_minutos: number;
+  precio_referencia: string;
+}
+
+export interface ListadoReservas {
+  reservas: ComprobanteReserva[];
+  paginacion: ListadoUsuarios["paginacion"];
+}
+
 export async function api(request: Request, ruta: string, body?: unknown): Promise<Response> {
   const headers = new Headers();
   const cookie = request.headers.get("Cookie");

@@ -4,6 +4,7 @@ import { homePorRol, requerirUsuario } from "../lib/sesion.server";
 import { CabeceraSesion } from "../components/cabecera-sesion";
 import { enlaceAuth } from "../components/pagina-auth";
 import { PaginaAdmin } from "../components/pagina-admin";
+import { PaginaCliente } from "../components/pagina-cliente";
 
 export function meta() { return [{ title: "Mi cuenta — BarberOs" }]; }
 export async function loader({ request }: Route.LoaderArgs) {
@@ -27,13 +28,14 @@ export default function Cuenta({ loaderData: { usuario, panel } }: Route.Compone
           <dd className="break-words font-medium">{value}</dd>
         </div>)}
       </dl>
-      {usuario.rol !== "administrador" ? <Link to={panel} className={`mt-6 inline-block ${enlaceAuth}`}>Ir a mi panel</Link> : null}
+      {usuario.rol === "barbero" ? <Link to={panel} className={`mt-6 inline-block ${enlaceAuth}`}>Ir a mi panel</Link> : null}
       <Form method="post" action="/logout" className="mt-8">
         <button className="rounded-full border border-neutral-300 px-6 py-3 text-sm font-medium hover:bg-neutral-100 dark:border-white/20 dark:hover:bg-white/10">Cerrar sesión</button>
       </Form>
     </div>
   );
   if (usuario.rol === "administrador") return <PaginaAdmin titulo="Mi cuenta">{contenido}</PaginaAdmin>;
+  if (usuario.rol === "cliente") return <PaginaCliente titulo="Mi cuenta">{contenido}</PaginaCliente>;
   return (
     <div className="min-h-screen text-neutral-900 dark:text-stone-100">
       <div className="mx-auto max-w-5xl px-6 pb-16 sm:px-8">

@@ -32,6 +32,9 @@ export async function requerirUsuario(request: Request): Promise<Usuario> {
   const usuario = await obtenerUsuario(request);
   if (!usuario) {
     const url = new URL(request.url);
+    // Las navegaciones de React Router consultan .data, pero el login debe volver a la pantalla.
+    url.pathname = url.pathname.replace(/\.data$/, "");
+    url.searchParams.delete("_routes");
     throw redirect(`/login?${new URLSearchParams({ redirectTo: url.pathname + url.search })}`);
   }
   return usuario;

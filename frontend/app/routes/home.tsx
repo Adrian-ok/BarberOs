@@ -12,12 +12,12 @@ const pasos = [
   {
     numero: "02",
     titulo: "Elegí barbero y horario",
-    detalle: "Mirá la disponibilidad real y quedate con el turno que te sirva.",
+    detalle: "Consultá las jornadas reales y elegí una fecha y hora.",
   },
   {
     numero: "03",
-    titulo: "Llegá a tu hora",
-    detalle: "Sin filas ni esperas: tu turno ya está reservado.",
+    titulo: "Revisá tu elección",
+    detalle: "Elegí servicio, barbero y horario, y confirmá tu turno.",
   },
 ];
 
@@ -49,13 +49,13 @@ export default function Home() {
           </p>
           <div className="mt-10 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-5">
             <Link
-              to={usuario && panel ? panel : "/login"}
+              to={usuario && usuario.rol !== "cliente" && panel ? panel : "/cliente/reservar"}
               className="w-full rounded-full bg-blue-700 px-7 py-3.5 text-center text-sm font-medium text-white transition-colors hover:bg-blue-800 sm:w-auto dark:bg-blue-600 dark:hover:bg-blue-500"
             >
               Reservar turno
             </Link>
             <p className="text-sm text-neutral-500 dark:text-neutral-400">
-              {usuario ? "Entrá a tu panel. Las reservas llegan pronto." : "Ingresá a tu cuenta. Las reservas llegan pronto."}
+              Confirmación del turno en pantalla, al finalizar la reserva.
             </p>
           </div>
         </section>
@@ -96,7 +96,7 @@ export default function Home() {
             <span className="font-medium text-neutral-900 dark:text-stone-100">
               BarberOs
             </span>
-            <span>Lunes a sábado, 9:00–20:00</span>
+            <span>Lunes a sábado, 08:00–20:00</span>
             <span>© 2026 BarberOs</span>
           </div>
         </footer>

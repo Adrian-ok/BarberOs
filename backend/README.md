@@ -278,7 +278,104 @@ El menú abre `/admin/barberos`, con tabla móvil desplazable, filtros en URL y 
 por icono a `/admin/barberos/:id`. La ficha conserva el enlace al listado filtrado.
 Los servicios se eligen en un modal y cada día se edita en su propio modal con
 Añadir/Quitar tramo. Cerrar sin guardar no modifica nada. Se mantienen temas y navegación
-por teclado. Los bloqueos por fecha, las reservas y el cálculo de disponibilidad son futuros módulos.
+por teclado. Los bloqueos por fecha son un módulo futuro; las reservas se describen
+a continuación. Cambiar una jornada o habilitación no modifica reservas existentes.
+
+### Reservas del cliente
+
+Requiere sesión de **cliente** y responde `Cache-Control: no-store`.
+
+| Método | Ruta | Resultado |
+| --- | --- | --- |
+| `GET` | `/api/reservas/opciones` | `{ servicios, barberos, dias, zonaHoraria, hoy }` para el recorrido |
+| `POST` | `/api/reservas` | `201`: guarda un turno confirmado y devuelve `{ id }` |
+| `GET` | `/api/reservas` | `{ reservas, paginacion }`: historial propio, 10 por página |
+| `GET` | `/api/reservas/:id` | `{ reserva }`: comprobante exclusivo del cliente propietario |
+
+Aplicar `npm run db:migrate` para crear `reservas` con `004_reservas.sql`.
+No requiere extensiones de PostgreSQL ni dependencias nuevas.
+
+- Parámetros opcionales `servicio` y `barbero` (UUID); barbero requiere servicio.
+- Sin selección devuelve todos los servicios activos, con nombre, duración y precio de referencia
+  (string decimal). Con servicio devuelve solo barberos con cuenta/ficha activas y habilitados.
+  No expone emails, teléfonos, identificadores de cuenta ni configuración administrativa.
+- Con barbero devuelve hasta seis fechas dentro de la ventana de hoy más seis días
+  calendario, en `America/Argentina/Buenos_Aires`, con `horas: [{ inicio, fin }]`
+  en formato `HH:mm`. Los domingos no se incluyen. El día de hoy se omite si no
+  tiene horarios disponibles; el resto de los días hábiles se conserva.
+  `hoy` identifica la fecha local de referencia para etiquetar correctamente el día.
+- Los inicios son múltiplos de 15 minutos, estrictamente futuros; la duración completa debe
+  caber en un tramo laboral real, de lunes a sábado entre 08:00 y 20:00.
+  Los días sin jornada o sin intervalos válidos incluyen `horas: []`.
+- Se descuentan los intervalos ocupados tanto del barbero como del cliente autenticado,
+  aunque este último haya reservado con otro barbero. No se exponen los turnos ajenos.
+  Los intervalos son `[inicio, fin)`: se permite comenzar justo cuando termina otro.
+- Catálogo, asignaciones, jornadas y ocupaciones se consultan en una misma instantánea.
+- Errores: `400` selección inválida, `401` sin sesión, `403` rol incorrecto,
+  `409` servicio desactivado o barbero no habilitado.
+
+Historial (`GET /api/reservas`):
+
+- Parámetro opcional `pagina`: entero positivo, por defecto 1. El total y las filas se
+  consultan en una misma instantánea de solo lectura; una página fuera de rango se ajusta
+  a la última disponible. El cliente solo ve sus propias reservas.
+- Orden: primero las reservas `confirmada` cuyo `fin` todavía no pasó, por inicio ascendente;
+  después el resto (pasadas, atendidas, ausentes y canceladas), por inicio descendente.
+- Cada fila replica los campos del comprobante: `id`, `estado`, `servicio`, `barbero`,
+  `cliente`, `fecha`, `hora_inicio`, `hora_fin`, `duracion_minutos` y `precio_referencia`.
+- Errores: `400` página inválida, `401` sin sesión, `403` rol incorrecto.
+
+La portada y `/cliente` enlazan a `/cliente/reservar`. El recorrido usa los pasos
+servicio → barbero → fecha/hora → revisión → resultado; conserva la selección en la URL
+y borra las dependencias al cambiar una elección. El login conserva el destino de pantalla,
+sin el sufijo interno `.data` de React Router.
+
+El panel del cliente tiene un menú con Panel, Historial y Mi cuenta. `/cliente/historial`
+muestra una tabla con fecha, hora, estado y **Ver detalle**; el detalle vive en
+`/cliente/historial/:id` y conserva la página de origen. Las reservas confirmadas futuras
+muestran los botones **Cancelar reserva** y **Reprogramar**, todavía sin lógica ni envío.
+`/cuenta` reutiliza el menú para el rol cliente. El recorrido de reserva conserva su barra
+de progreso y no muestra este menú.
+
+Confirmación (`POST /api/reservas`):
+
+```json
+{
+  "servicio": "UUID-del-servicio",
+  "barbero": "UUID-del-barbero",
+  "fecha": "2026-11-25",
+  "hora": "09:15",
+  "precio_referencia": "15000.00",
+  "duracion_minutos": 30
+}
+```
+
+- Cliente y usuario creador salen de la sesión, nunca del formulario. Precio y fin se
+  calculan con el servicio vigente; los valores enviados solo detectan cambios desde la revisión.
+  Si precio o duración cambiaron, devuelve `409` y exige revisar los valores actualizados.
+- Una transacción READ COMMITTED bloquea cuentas antes de perfiles (como Usuarios), luego
+  la fila del cliente, la del barbero y el servicio. Revalida estados, habilitación,
+  jornada, ventana, futuro y disponibilidad completa después de adquirir los bloqueos.
+  Así, solicitudes simultáneas con un mismo cliente o barbero se serializan.
+- Cualquier futuro escritor de reservas, cancelaciones, reprogramaciones o bloqueos debe
+  respetar el mismo protocolo de bloqueos. Las escrituras SQL directas no están protegidas
+  contra solapamientos por una restricción de exclusión.
+- Se guardan inicio/fin `timestamptz`, precio de referencia original `numeric(12,2)`,
+  relaciones, estado y auditoría de creación. No hay eliminación desde la API.
+  Solo `cancelada` libera la franja; `ausente` y `atendida` la conservan.
+- Errores: `400` cuerpo inválido, `401` sin sesión, `403` rol/cuenta no habilitados,
+  `409` datos cambiados u horario no disponible. Un comprobante ajeno o inexistente
+  devuelve el mismo `404`; uno propio sigue accesible si se desactiva el servicio/barbero.
+- El comprobante contiene ID, estado, servicio, barbero, cliente, fecha local, horas,
+  duración original y precio original (string decimal). Los nombres se consultan de las fichas.
+
+«Confirmar reserva» envía un POST y redirige al comprobante por ID; recargarlo no vuelve
+a reservar ni valida el turno contra los horarios libres. Ante conflictos conserva la
+selección posible y actualiza las opciones. Antes de confirmar no se aparta ningún horario.
+
+**Fuera de alcance:** correos (sin envío ni programación), bloqueos manuales, la lógica real
+de cancelación y reprogramación (los botones del detalle no realizan acciones) y reservas
+creadas por barberos/administradores.
 
 ### `GET /api/health`
 
@@ -340,6 +437,7 @@ src/
 ├── modules/usuarios/        # administración de cuentas y perfiles, sin eliminación
 ├── modules/servicios/       # catálogo, precios de referencia, duración y estado
 ├── modules/barberos/        # servicios habilitados y jornadas habituales por día
+├── modules/reservas/        # opciones de reserva para clientes, solo lectura y sin confirmación
 ├── routes/index.ts          # router raíz montado en /api
 └── utils/app-error.ts       # error de aplicación con statusCode
 ```

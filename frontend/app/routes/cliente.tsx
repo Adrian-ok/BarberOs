@@ -1,14 +1,15 @@
 import type { Route } from "./+types/cliente";
 import { requerirRol } from "../lib/sesion.server";
-import { PaginaAuth } from "../components/pagina-auth";
+import { botonPrincipal } from "../components/pagina-auth";
 import { Link } from "react-router";
+import { PaginaCliente } from "../components/pagina-cliente";
 
 export function meta() { return [{ title: "Panel del cliente — BarberOs" }]; }
 export async function loader({ request }: Route.LoaderArgs) {
   return { usuario: await requerirRol(request, "cliente") };
 }
 export default function Cliente() {
-  return <PaginaAuth titulo="Panel del cliente" descripcion="Próximamente vas a poder reservar y ver tus turnos desde acá.">
-    <Link to="/cuenta" className="underline underline-offset-4">Ver mi cuenta</Link>
-  </PaginaAuth>;
+  return <PaginaCliente titulo="Panel del cliente" descripcion="Elegí tu servicio, barbero y horario para reservar tu turno.">
+    <Link to="/cliente/reservar" className={botonPrincipal}>Reservar turno</Link>
+  </PaginaCliente>;
 }
