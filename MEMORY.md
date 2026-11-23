@@ -3,11 +3,11 @@
 ## Estado actual
 
 - React Router 8 SSR + Vite + Tailwind; Express 5 + TypeScript + `pg`: auth, administración y reservas.
-- Base local `barber_os`: migraciones 001–004 aplicadas; incluye tabla `reservas` e índices de ocupación.
+- Base local `barber_os`: migraciones 001–005 aplicadas; reservas con motivo y actor de cancelación.
 - `db:migrate` transaccional y repetible; `db:seed` crea cuentas de `.env` sin modificar existentes.
 - Usuarios/servicios: gestión en modales y filtros; Barberos: ficha, servicios habilitados y jornada por día.
 - Menú admin y menú cliente (Panel, Historial, Mi cuenta); logout solo en Mi cuenta.
-- Reservas: alta transaccional, comprobante, historial paginado y detalle; sin correo.
+- Reservas: alta/reprogramación/cancelación transaccionales, comprobante, historial paginado y detalle; sin correo.
 
 ## Decisiones (y por qué)
 
@@ -24,19 +24,19 @@
 - Barberos: rutas usan barberos.id, cuentas se gestionan en Usuarios; asignación inactiva se conserva.
 - Jornadas: lunes=1 a sábado=6, 08:00–20:00 al minuto, sin solapes; vacío = Sin jornada; transacción por día/selección.
 - Reserva: servicio → barbero → fecha/hora → revisión → resultado; selección en URL, dependencias se limpian.
-- `/api/reservas`: opciones, alta, listado paginado (confirmadas futuras asc, resto desc) y `/:id`; solo cliente.
-- Historial: tabla con fecha, hora, estado y «Ver detalle»; 10 por página.
-- Ventana fija hoy + 6, Buenos Aires, cada 15 min; intervalo completo dentro de un tramo real y futuro.
-- Se omiten domingos y hoy si no tiene horarios; quedan 5-6 fechas. `hoy` evita etiquetar mañana como «Hoy».
+- `/api/reservas`: opciones, alta, listado y detalle propios. Historial de 10: fecha/hora/estado/«Ver detalle»; confirmadas futuras asc, resto desc.
+- Ventana hoy + 6, Buenos Aires, cada 15 min; intervalo dentro de un tramo real y futuro. Sin domingos ni hoy si está lleno; `hoy` etiqueta la fecha real.
 - Disponibilidad descuenta solapes del barbero Y cliente; `[inicio, fin)` permite turnos consecutivos.
 - Alta READ COMMITTED: cuentas antes de perfiles; bloquea cliente → barbero → servicio y revalida.
 - Precio original y fin se guardan; precio/duración cambiados desde revisión exigen confirmar valores nuevos.
-- Comprobante por ID no consulta disponibilidad; recargar no duplica. Solo cancelada libera la franja.
-- Detalle en `/cliente/historial/:id` conserva página; Cancelar/Reprogramar solo en confirmadas futuras, aún sin lógica (con aviso). El menú no aparece en el recorrido de reserva.
+- Comprobante por ID no consulta disponibilidad; recargar no duplica. Cancelar conserva historial y libera la franja.
+- Reprogramar: propietario, confirmada, inicio actual ≥ ahora + 2 h; reutiliza `/cliente/reservar?reprogramar=ID`, conserva ID y página del historial.
+- Reprogramar permite servicio/barbero/fecha/hora; mismo servicio conserva precio/duración, otro usa catálogo. Excluye la propia reserva de ocupaciones.
+- Cancelar: propietario/confirmada, ≥2 h; motivo obligatorio (trim, 1–500), actor de sesión. Diálogo con revisión optimista; conflicto exige revisar datos nuevos. Históricos sin motivo siguen NULL.
 
 ## Verificación y errores a evitar
 
-- Typecheck/build correctos; pruebas API de reservas y listado (12 filas/2 páginas) y navegador en 320px sin desbordes.
+- Typecheck/build; 67 comprobaciones API de cancelación y previas de reprogramación. Navegador: motivo, Escape/foco, conflicto, persistencia y 320px.
 - Reservas de prueba eliminadas por ID, catálogo restaurado y sin usuarios nuevos. Servidores cerrados.
 - Futuros escritores deben respetar bloqueos: no hay exclusión SQL de solapes. API en `backend/README.md`.
 - Escapar %, _ y barra inversa en búsqueda ILIKE; contar y paginar en la misma instantánea SQL.
@@ -46,5 +46,5 @@
 
 ## Pendiente
 
-- Pendientes: lógica de Cancelar/Reprogramar, bloqueos, agenda y reservas por barbero/admin; sin correo.
+- Pendientes: excepción admin al plazo, bloqueos, agenda y reservas por barbero/admin; sin correo. Sin menú de panel en el recorrido.
 - Sin recuperación/verificación de email, cambio de clave autogestionado ni refresh token; un JWT sobrevive a logout hasta expirar o desactivar la cuenta.

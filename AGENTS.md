@@ -41,7 +41,7 @@ Su objetivo es organizar las reservas, reducir los tiempos de espera y mejorar e
     - Email: barbero1@example.com
     - Password: Admin123!
 3. Cliente:
-    - Email: cliente1@example.com
+    - Email: adrianvargasof@gmail.com
     - Password: Admin123! 
 
 ## Verificación

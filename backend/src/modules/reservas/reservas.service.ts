@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import { pool } from '../../db/pool.js';
 import { AppError } from '../../utils/app-error.js';
-import type { CrearReserva } from './reservas.schemas.js';
+import type { CancelarReserva, CrearReserva, ReprogramarReserva } from './reservas.schemas.js';
 
 interface ServicioReserva {
   id: string;
@@ -16,6 +16,38 @@ interface DiaReserva {
   horas: { inicio: string; fin: string }[];
 }
 interface Ocupacion { inicio: Date; fin: Date }
+interface ReservaActual {
+  id: string;
+  estado: string;
+  inicio: Date;
+  fin: Date;
+  servicio_reservado_id: string;
+  barbero_id: string;
+  precio_referencia: string;
+  duracion_minutos: number;
+}
+
+function validarCambioReserva(reserva: ReservaActual, accion: 'reprogramar' | 'cancelar', ahora = new Date()) {
+  if (reserva.estado !== 'confirmada' || reserva.inicio.getTime() - ahora.getTime() < 2 * 60 * 60_000) {
+    throw new AppError(`Solo podés ${accion} una reserva confirmada con al menos dos horas de anticipación a su inicio.`, 409);
+  }
+}
+
+function revisionReserva(reserva: ReservaActual) {
+  return JSON.stringify([reserva.estado, reserva.inicio.toISOString(), reserva.fin.toISOString(),
+    reserva.servicio_reservado_id, reserva.barbero_id, reserva.precio_referencia]);
+}
+
+async function reservaActual(client: PoolClient, id: string, usuario: string, bloquear = false, accion: 'reprogramar' | 'cancelar' = 'reprogramar') {
+  const resultado = await client.query<ReservaActual>(`
+    SELECT ${camposReserva}, r.inicio, r.fin, r.servicio_reservado_id, r.barbero_id
+    ${desdeReservas} AND r.id = $2 ${bloquear ? 'FOR UPDATE OF r' : ''}
+  `, [usuario, id]);
+  const reserva = resultado.rows[0];
+  if (!reserva) throw new AppError('No se encontró la reserva.', 404);
+  validarCambioReserva(reserva, accion);
+  return reserva;
+}
 
 export const zonaHoraria = 'America/Argentina/Buenos_Aires';
 const fechaLocal = new Intl.DateTimeFormat('en-CA', {
@@ -70,28 +102,39 @@ async function jornadasBarbero(client: PoolClient, barbero: string): Promise<Jor
   return resultado.rows;
 }
 
-async function ocupacionesReserva(client: PoolClient, barbero: string, usuario: string, ahora: Date) {
+async function ocupacionesReserva(client: PoolClient, barbero: string, usuario: string, ahora: Date, excluir?: string) {
   const resultado = await client.query<Ocupacion>(`
     SELECT r.inicio, r.fin FROM reservas r
     WHERE r.estado <> 'cancelada'
       AND (r.barbero_id = $1 OR r.cliente_id = (SELECT id FROM clientes WHERE usuario_id = $2))
       AND r.fin > $3::timestamptz AND r.inicio < $3::timestamptz + interval '8 days'
-  `, [barbero, usuario, ahora]);
+      AND ($4::uuid IS NULL OR r.id <> $4)
+  `, [barbero, usuario, ahora, excluir ?? null]);
   return resultado.rows;
 }
 
-export async function opcionesReserva(seleccion: { servicio?: string; barbero?: string }, usuario: string) {
+export async function opcionesReserva(seleccion: { servicio?: string; barbero?: string }, usuario: string, id?: string) {
   const ahora = new Date();
   const client = await pool.connect();
   try {
     // Catálogo, habilitaciones y jornadas deben pertenecer a la misma instantánea.
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const reserva = id ? await reservaActual(client, id, usuario) : null;
+    seleccion = {
+      servicio: seleccion.servicio ?? reserva?.servicio_reservado_id,
+      barbero: seleccion.barbero ?? reserva?.barbero_id,
+    };
     const servicios = await client.query<ServicioReserva>(`
       SELECT id, nombre, precio_referencia, duracion_minutos
       FROM servicios WHERE activo ORDER BY lower(nombre), id
     `);
     const servicio = servicios.rows.find((fila) => fila.id === seleccion.servicio);
-    if (seleccion.servicio && !servicio) throw new AppError('El servicio ya no está disponible. Elegí otro.', 409);
+    if (seleccion.servicio && !servicio && !reserva) throw new AppError('El servicio ya no está disponible. Elegí otro.', 409);
+    // Reprogramar el mismo servicio conserva las condiciones de la reserva.
+    if (reserva && servicio?.id === reserva.servicio_reservado_id) {
+      servicio.precio_referencia = reserva.precio_referencia;
+      servicio.duracion_minutos = reserva.duracion_minutos;
+    }
     let barberos: BarberoReserva[] = [];
     let jornadas: Jornada[] = [];
     let ocupaciones: Ocupacion[] = [];
@@ -105,17 +148,22 @@ export async function opcionesReserva(seleccion: { servicio?: string; barbero?: 
       `, [servicio.id]);
       barberos = resultado.rows;
       if (seleccion.barbero && !barberos.some((b) => b.id === seleccion.barbero)) {
-        throw new AppError('El barbero ya no está habilitado para este servicio. Elegí otro.', 409);
+        if (!reserva) throw new AppError('El barbero ya no está habilitado para este servicio. Elegí otro.', 409);
+        seleccion.barbero = undefined;
       }
       if (seleccion.barbero) {
         jornadas = await jornadasBarbero(client, seleccion.barbero);
-        ocupaciones = await ocupacionesReserva(client, seleccion.barbero, usuario, ahora);
+        ocupaciones = await ocupacionesReserva(client, seleccion.barbero, usuario, ahora, id);
       }
     }
     await client.query('COMMIT');
     return {
       servicios: servicios.rows, barberos, zonaHoraria, hoy: fechaHoy(ahora),
       dias: seleccion.barbero && servicio ? calcularDias(jornadas, servicio.duracion_minutos, ahora, ocupaciones) : [],
+      ...(reserva ? {
+        reserva: { ...reserva, revision: revisionReserva(reserva) },
+        seleccion: { servicio: servicio?.id ?? '', barbero: servicio ? seleccion.barbero ?? '' : '' },
+      } : {}),
     };
   } catch (error) {
     await client.query('ROLLBACK');
@@ -125,7 +173,15 @@ export async function opcionesReserva(seleccion: { servicio?: string; barbero?: 
   }
 }
 
-export async function crearReserva(datos: CrearReserva, usuario: string) {
+export function crearReserva(datos: CrearReserva, usuario: string) {
+  return guardarReserva(datos, usuario);
+}
+
+export function reprogramarReserva(id: string, datos: ReprogramarReserva, usuario: string) {
+  return guardarReserva(datos, usuario, id);
+}
+
+async function guardarReserva(datos: CrearReserva | ReprogramarReserva, usuario: string, id?: string) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -138,6 +194,11 @@ export async function crearReserva(datos: CrearReserva, usuario: string) {
       'SELECT id FROM clientes WHERE usuario_id = $1 FOR UPDATE', [usuario],
     );
     if (!cliente.rows[0]) throw new AppError('No se encontró tu ficha de cliente.', 403);
+    // El bloqueo del cliente serializa altas y cambios de sus turnos antes de bloquear la reserva.
+    const reserva = id ? await reservaActual(client, id, usuario, true) : null;
+    if (reserva && (!('revision' in datos) || datos.revision !== revisionReserva(reserva))) {
+      throw new AppError('La reserva cambió desde que la abriste. Revisá sus datos actuales antes de confirmar nuevamente.', 409);
+    }
     const cuentaBarbero = await client.query(`
       SELECT u.id FROM usuarios u JOIN barberos b ON b.usuario_id = u.id
       WHERE b.id = $1 AND u.activo AND u.rol = 'barbero' FOR SHARE OF u
@@ -153,6 +214,10 @@ export async function crearReserva(datos: CrearReserva, usuario: string) {
     `, [datos.servicio]);
     const servicio = catalogo.rows[0];
     if (!servicio) throw new AppError('El servicio ya no está disponible. Elegí otro.', 409);
+    if (reserva && servicio.id === reserva.servicio_reservado_id) {
+      servicio.precio_referencia = reserva.precio_referencia;
+      servicio.duracion_minutos = reserva.duracion_minutos;
+    }
     const habilitado = await client.query(
       'SELECT 1 FROM barbero_servicios WHERE barbero_id = $1 AND servicio_id = $2',
       [datos.barbero, datos.servicio],
@@ -164,13 +229,21 @@ export async function crearReserva(datos: CrearReserva, usuario: string) {
     // READ COMMITTED: después de esperar los bloqueos se ven las reservas recién confirmadas.
     const jornadas = await jornadasBarbero(client, datos.barbero);
     const ahora = new Date();
-    const ocupaciones = await ocupacionesReserva(client, datos.barbero, usuario, ahora);
+    const ocupaciones = await ocupacionesReserva(client, datos.barbero, usuario, ahora, id);
     const dias = calcularDias(jornadas, servicio.duracion_minutos, new Date(), ocupaciones);
     const hora = dias.find((d) => d.fecha === datos.fecha)?.horas.find((h) => h.inicio === datos.hora);
     if (!hora) {
       throw new AppError('Ese horario ya no está disponible para vos o para el barbero. Elegí otro horario.', 409);
     }
-    const resultado = await client.query<{ id: string }>(`
+    // Revalidar el plazo después de esperar los bloqueos y consultar disponibilidad.
+    if (reserva) validarCambioReserva(reserva, 'reprogramar');
+    const resultado = reserva ? await client.query<{ id: string }>(`
+      UPDATE reservas SET barbero_id = $2, servicio_reservado_id = $3,
+        inicio = $4, fin = $5, precio_referencia = $6
+      WHERE id = $1 RETURNING id
+    `, [id, datos.barbero, servicio.id, `${datos.fecha}T${hora.inicio}:00-03:00`,
+      `${datos.fecha}T${hora.fin}:00-03:00`, servicio.precio_referencia])
+      : await client.query<{ id: string }>(`
       INSERT INTO reservas (cliente_id, barbero_id, servicio_reservado_id, inicio, fin, precio_referencia, creado_por)
       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id
     `, [cliente.rows[0].id, datos.barbero, servicio.id,
@@ -186,13 +259,49 @@ export async function crearReserva(datos: CrearReserva, usuario: string) {
   }
 }
 
+export async function cancelarReserva(id: string, datos: CancelarReserva, usuario: string) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const cuenta = await client.query(
+      "SELECT id FROM usuarios WHERE id = $1 AND activo AND rol = 'cliente' FOR SHARE", [usuario],
+    );
+    if (!cuenta.rowCount) throw new AppError('La cuenta ya no está habilitada para cancelar reservas.', 403);
+    const cliente = await client.query('SELECT id FROM clientes WHERE usuario_id = $1 FOR UPDATE', [usuario]);
+    if (!cliente.rowCount) throw new AppError('No se encontró tu ficha de cliente.', 403);
+    const reserva = await reservaActual(client, id, usuario, true, 'cancelar');
+    if (datos.revision !== revisionReserva(reserva)) {
+      throw new AppError('La reserva cambió desde que la abriste. Revisá sus datos actuales antes de confirmar la cancelación.', 409);
+    }
+    // Serializa la liberación del horario con las altas y reprogramaciones del barbero.
+    // Se permite cancelar aunque su ficha o el servicio hayan sido desactivados.
+    await client.query('SELECT id FROM barberos WHERE id = $1 FOR UPDATE', [reserva.barbero_id]);
+    validarCambioReserva(reserva, 'cancelar');
+    const resultado = await client.query<{ id: string }>(`
+      UPDATE reservas SET estado = 'cancelada', motivo_cancelacion = $2, cancelado_por = $3
+      WHERE id = $1 AND estado = 'confirmada' AND inicio >= clock_timestamp() + interval '2 hours'
+      RETURNING id
+    `, [id, datos.motivo_cancelacion, usuario]);
+    if (!resultado.rowCount) throw new AppError('Ya no se cumple el plazo de dos horas para cancelar la reserva.', 409);
+    await client.query('COMMIT');
+    return { id: resultado.rows[0]!.id, mensaje: 'Tu reserva fue cancelada. El horario quedó disponible.' };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 const camposReserva = `
   r.id, r.estado, s.nombre AS servicio, b.nombre AS barbero, c.nombre AS cliente,
+  (r.estado = 'confirmada' AND r.inicio >= clock_timestamp() + interval '2 hours') AS puede_reprogramar,
+  (r.estado = 'confirmada' AND r.inicio >= clock_timestamp() + interval '2 hours') AS puede_cancelar,
   to_char(r.inicio AT TIME ZONE '${zonaHoraria}', 'YYYY-MM-DD') AS fecha,
   to_char(r.inicio AT TIME ZONE '${zonaHoraria}', 'HH24:MI') AS hora_inicio,
   to_char(r.fin AT TIME ZONE '${zonaHoraria}', 'HH24:MI') AS hora_fin,
   (extract(epoch FROM (r.fin - r.inicio)) / 60)::int AS duracion_minutos,
-  r.precio_referencia`;
+  r.precio_referencia, r.motivo_cancelacion`;
 
 const desdeReservas = `
   FROM reservas r JOIN clientes c ON c.id = r.cliente_id
@@ -230,9 +339,12 @@ export async function listarReservas(usuario: string, pagina: number) {
 }
 
 export async function detalleReserva(id: string, usuario: string) {
-  const resultado = await pool.query(`
-    SELECT ${camposReserva} ${desdeReservas} AND r.id = $2
+  const resultado = await pool.query<ReservaActual>(`
+    SELECT ${camposReserva}, r.inicio, r.fin, r.servicio_reservado_id, r.barbero_id
+    ${desdeReservas} AND r.id = $2
   `, [usuario, id]);
-  if (!resultado.rows[0]) throw new AppError('No se encontró la reserva.', 404);
-  return { reserva: resultado.rows[0] };
+  const fila = resultado.rows[0];
+  if (!fila) throw new AppError('No se encontró la reserva.', 404);
+  const { inicio, fin, servicio_reservado_id, barbero_id, ...reserva } = fila;
+  return { reserva: { ...reserva, revision: revisionReserva(fila) } };
 }

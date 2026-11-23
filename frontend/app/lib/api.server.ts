@@ -66,6 +66,11 @@ export interface OpcionesReserva {
   dias: { fecha: string; horas: { inicio: string; fin: string }[] }[];
 }
 
+export interface OpcionesReprogramacion extends OpcionesReserva {
+  reserva: DetalleReserva;
+  seleccion: { servicio: string; barbero: string };
+}
+
 export interface ComprobanteReserva {
   id: string;
   estado: "confirmada" | "cancelada" | "atendida" | "ausente";
@@ -77,6 +82,13 @@ export interface ComprobanteReserva {
   hora_fin: string;
   duracion_minutos: number;
   precio_referencia: string;
+  puede_reprogramar: boolean;
+  puede_cancelar: boolean;
+  motivo_cancelacion: string | null;
+}
+
+export interface DetalleReserva extends ComprobanteReserva {
+  revision: string;
 }
 
 export interface ListadoReservas {

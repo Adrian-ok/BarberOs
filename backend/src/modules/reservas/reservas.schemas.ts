@@ -18,6 +18,19 @@ export const crearReservaSchema = z.strictObject({
 });
 export type CrearReserva = z.infer<typeof crearReservaSchema>;
 
+export const reprogramarReservaSchema = crearReservaSchema.extend({
+  revision: z.string().min(1).max(1000),
+});
+export type ReprogramarReserva = z.infer<typeof reprogramarReservaSchema>;
+
+export const cancelarReservaSchema = z.strictObject({
+  motivo_cancelacion: z.string('Indicá el motivo de la cancelación.').trim()
+    .min(1, 'Indicá el motivo de la cancelación.')
+    .max(500, 'El motivo no puede superar los 500 caracteres.'),
+  revision: z.string().min(1).max(1000),
+});
+export type CancelarReserva = z.infer<typeof cancelarReservaSchema>;
+
 export const filtrosReservasSchema = z.object({
   pagina: z.string().regex(/^[1-9]\d*$/, 'La página debe ser un entero positivo.')
     .default('1').transform(Number).pipe(z.number().int().max(2147483647)),

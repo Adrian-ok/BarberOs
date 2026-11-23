@@ -291,8 +291,13 @@ Requiere sesión de **cliente** y responde `Cache-Control: no-store`.
 | `POST` | `/api/reservas` | `201`: guarda un turno confirmado y devuelve `{ id }` |
 | `GET` | `/api/reservas` | `{ reservas, paginacion }`: historial propio, 10 por página |
 | `GET` | `/api/reservas/:id` | `{ reserva }`: comprobante exclusivo del cliente propietario |
+| `GET` | `/api/reservas/:id/opciones` | Opciones de reprogramación, reserva actual con `revision` y selección válida |
+| `POST` | `/api/reservas/:id/reprogramar` | `200 { id }`: actualiza la misma reserva, sin crear otra |
+| `POST` | `/api/reservas/:id/cancelar` | `200 { id, mensaje }`: cancela con motivo obligatorio y conserva el historial |
 
 Aplicar `npm run db:migrate` para crear `reservas` con `004_reservas.sql`.
+La migración `005_cancelacion_reservas.sql` agrega `motivo_cancelacion` y `cancelado_por`
+(referencia a `usuarios`). Conserva las reservas anteriores sin inventar motivos ni actores.
 No requiere extensiones de PostgreSQL ni dependencias nuevas.
 
 - Parámetros opcionales `servicio` y `barbero` (UUID); barbero requiere servicio.
@@ -322,7 +327,8 @@ Historial (`GET /api/reservas`):
 - Orden: primero las reservas `confirmada` cuyo `fin` todavía no pasó, por inicio ascendente;
   después el resto (pasadas, atendidas, ausentes y canceladas), por inicio descendente.
 - Cada fila replica los campos del comprobante: `id`, `estado`, `servicio`, `barbero`,
-  `cliente`, `fecha`, `hora_inicio`, `hora_fin`, `duracion_minutos` y `precio_referencia`.
+  `cliente`, `fecha`, `hora_inicio`, `hora_fin`, `duracion_minutos`, `precio_referencia`
+  y `motivo_cancelacion`. `puede_reprogramar` y `puede_cancelar` los calcula el servidor.
 - Errores: `400` página inválida, `401` sin sesión, `403` rol incorrecto.
 
 La portada y `/cliente` enlazan a `/cliente/reservar`. El recorrido usa los pasos
@@ -332,8 +338,9 @@ sin el sufijo interno `.data` de React Router.
 
 El panel del cliente tiene un menú con Panel, Historial y Mi cuenta. `/cliente/historial`
 muestra una tabla con fecha, hora, estado y **Ver detalle**; el detalle vive en
-`/cliente/historial/:id` y conserva la página de origen. Las reservas confirmadas futuras
-muestran los botones **Cancelar reserva** y **Reprogramar**, todavía sin lógica ni envío.
+`/cliente/historial/:id` y conserva la página de origen. **Reprogramar** abre el recorrido
+existente en modo edición (`/cliente/reservar?reprogramar=ID&pagina=N`), precargado con
+los datos actuales. **Cancelar reserva** abre un diálogo de confirmación con motivo obligatorio.
 `/cuenta` reutiliza el menú para el rol cliente. El recorrido de reserva conserva su barra
 de progreso y no muestra este menú.
 
@@ -367,15 +374,76 @@ Confirmación (`POST /api/reservas`):
   `409` datos cambiados u horario no disponible. Un comprobante ajeno o inexistente
   devuelve el mismo `404`; uno propio sigue accesible si se desactiva el servicio/barbero.
 - El comprobante contiene ID, estado, servicio, barbero, cliente, fecha local, horas,
-  duración original y precio original (string decimal). Los nombres se consultan de las fichas.
+  duración y precio de referencia guardados (string decimal), `puede_reprogramar`,
+  `puede_cancelar`, `motivo_cancelacion` y una `revision` de sus datos actuales.
+  Los nombres se consultan de las fichas; el actor de cancelación se guarda pero no se expone.
 
 «Confirmar reserva» envía un POST y redirige al comprobante por ID; recargarlo no vuelve
 a reservar ni valida el turno contra los horarios libres. Ante conflictos conserva la
 selección posible y actualiza las opciones. Antes de confirmar no se aparta ningún horario.
 
-**Fuera de alcance:** correos (sin envío ni programación), bloqueos manuales, la lógica real
-de cancelación y reprogramación (los botones del detalle no realizan acciones) y reservas
-creadas por barberos/administradores.
+Reprogramación:
+
+- Solo el propietario puede modificar una reserva `confirmada` si faltan **al menos dos horas
+  para su inicio actual** (RN-08). El servidor verifica el límite al consultar opciones y
+  nuevamente al confirmar, después de esperar los bloqueos. El detalle explica el límite
+  cuando ya no se permite. No se implementa la excepción administrativa.
+- Puede cambiar servicio, barbero, fecha y hora, dentro de la misma ventana de disponibilidad.
+  Servicio y barbero deben estar activos y habilitados. Se excluye únicamente esta reserva
+  del cálculo de ocupaciones del cliente y del barbero.
+- `GET /:id/opciones` acepta los mismos parámetros opcionales de selección. Por defecto usa
+  el servicio/barbero actuales; si dejan de estar disponibles, limpia la selección inválida.
+  Devuelve el catálogo y días, más `reserva` (datos actuales, IDs de servicio/barbero y
+  `revision`) y `seleccion: { servicio, barbero }`.
+- Mantener el servicio conserva precio y duración guardados, incluso si cambió el catálogo.
+  Cambiarlo usa los valores vigentes del servicio nuevo. Los valores de la revisión se
+  verifican otra vez al guardar; si cambiaron, exige revisarlos.
+- `POST /:id/reprogramar` recibe los mismos campos del alta más `revision`, devuelta por
+  las opciones. Esta revisión se calcula a partir de los datos guardados, sin columna nueva;
+  evita sobrescribir cambios de otra pestaña o repetir un envío desactualizado.
+- Comparte el protocolo transaccional del alta: cuenta → cliente → reserva propia →
+  cuenta del barbero → barbero → servicio. Actualiza las relaciones, inicio/fin y precio,
+  manteniendo ID, estado confirmado y auditoría de creación. Libera la franja anterior
+  únicamente al confirmar; ante cualquier error conserva la reserva original.
+- La revisión visual compara turno actual y nuevo; confirmar redirige al detalle con aviso
+  de éxito y conserva la página del historial. Salir sin confirmar no modifica nada.
+- Errores: `400` cuerpo/selección inválidos, `401` sin sesión, `403` rol/cuenta no habilitados,
+  `404` uniforme para reserva ajena o inexistente, `409` plazo/estado no permitidos,
+  revisión desactualizada, servicio/barbero no disponibles o franja ocupada.
+
+Cancelación (`POST /api/reservas/:id/cancelar`):
+
+```json
+{
+  "motivo_cancelacion": "No puedo asistir por un imprevisto.",
+  "revision": "Valor recibido en el detalle de la reserva"
+}
+```
+
+- Solo el propietario puede cancelar una reserva `confirmada` con **al menos dos horas
+  de anticipación al inicio actual**. El estado cancelado es terminal.
+- El motivo es obligatorio: se recortan los espacios de los extremos, no se acepta solo
+  espacio en blanco y el máximo es 500 caracteres. El actor se obtiene de la sesión,
+  nunca del formulario. Ambos datos se guardan en la misma transacción.
+- Bloqueos en orden cuenta del cliente → cliente → reserva → barbero. La revisión debe
+  coincidir con el turno que el cliente vio; el plazo se revalida después de esperar los
+  bloqueos y en la actualización SQL. No se exige que servicio/barbero sigan activos.
+- Solo cambia estado, motivo y actor; conserva ID, horario, precio, relaciones y auditoría
+  de creación. Libera la franja del cliente y del barbero sin eliminar la reserva del historial.
+  Un doble envío no reemplaza el motivo ni al actor ya registrados.
+- El diálogo muestra servicio, barbero, fecha y horario; ofrece **Conservar mi turno** y
+  **Confirmar cancelación**. Cerrar o presionar Escape no modifica nada. Durante el envío
+  no se permite confirmar otra vez ni cerrar. La confirmación mantiene la página del historial.
+- Si la reserva cambió desde otra pestaña, se cierra el diálogo, se informa el conflicto y
+  se recarga el detalle. Es necesario abrir otra confirmación sobre los datos actualizados.
+- El detalle del turno cancelado muestra el motivo; las cancelaciones anteriores sin ese
+  dato muestran «No registrado.». El servidor usa `NULL` para esos datos históricos.
+- Errores: `400` cuerpo/motivo/revisión inválidos, `401` sin sesión, `403` rol/cuenta no
+  habilitados, `404` uniforme para reserva ajena o inexistente, `409` plazo/estado no
+  permitidos o reserva modificada. Cualquier fallo conserva el turno original.
+
+**Fuera de alcance:** correos (sin envío ni programación), bloqueos manuales,
+excepción administrativa al plazo y reservas creadas por barberos/administradores.
 
 ### `GET /api/health`
 
