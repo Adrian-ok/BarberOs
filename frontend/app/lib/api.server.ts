@@ -91,6 +91,41 @@ export interface DetalleReserva extends ComprobanteReserva {
   revision: string;
 }
 
+export type ReservaBarbero = Pick<ComprobanteReserva,
+  "id" | "servicio" | "barbero" | "cliente" | "fecha" | "hora_inicio" | "hora_fin" |
+  "duracion_minutos" | "precio_referencia"> & {
+    estado: Exclude<ComprobanteReserva["estado"], "cancelada">;
+    servicio_reservado_id: string;
+    inicio: string;
+    revision: string;
+    puede_reprogramar: boolean;
+    cliente_telefono: string;
+    cliente_email: string;
+  };
+
+export type ServicioAtencion = Pick<Servicio, "id" | "nombre" | "precio_referencia">;
+
+export interface ReprogramacionBarbero {
+  reserva: Pick<ReservaBarbero, "id" | "cliente" | "servicio" | "fecha" | "hora_inicio" | "hora_fin" | "revision">;
+  hoy: string;
+  zonaHoraria: string;
+  dias: OpcionesReserva["dias"];
+}
+
+export interface AgendaBarbero {
+  fecha: string;
+  desde: string;
+  dias: number;
+  vista: "dia" | "semana";
+  hoy: string;
+  zonaHoraria: string;
+  turnos: {
+    id: string; fecha: string; inicio: string; fin: string; cliente: string; servicio: string;
+    estado: Exclude<ComprobanteReserva["estado"], "cancelada">;
+  }[];
+  jornada: { dia_semana: number; inicio: string; fin: string }[];
+}
+
 export interface ListadoReservas {
   reservas: ComprobanteReserva[];
   paginacion: ListadoUsuarios["paginacion"];

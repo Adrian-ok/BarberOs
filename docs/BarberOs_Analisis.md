@@ -119,8 +119,8 @@ Pasarelas de pago, verificación bancaria, facturación electrónica y fiscal, m
 | Caso | Actor | Resultado |
 | :--- | :--- | :--- |
 | **CU-01 Reservar** | Cliente / barbero | Turno confirmado si existe disponibilidad; aviso de confirmación si hay correo. |
-| **CU-02 Reprogramar** | Cliente / administrador | Nueva franja validada y reserva actualizada; aviso enviado. |
-| **CU-03 Cancelar** | Cliente / administrador | Turno cancelado y conservado en historial. |
+| **CU-02 Reprogramar** | Cliente / barbero / administrador | Nueva franja validada y reserva actualizada; aviso enviado. |
+| **CU-03 Cancelar** | Cliente / barbero / administrador | Turno cancelado y conservado en historial. |
 | **CU-04 Bloquear agenda** | Barbero / administrador | Bloqueo aplicado; reservas afectadas canceladas tras confirmación. |
 | **CU-05 Registrar atención** | Barbero | Atención con o sin reserva registrada con servicio real y cobro. |
 | **CU-06 Marcar ausencia** | Barbero | Turno marcado ausente después de tolerancia; franja no liberada. |

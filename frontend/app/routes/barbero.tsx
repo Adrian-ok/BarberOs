@@ -8,7 +8,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   return { usuario: await requerirRol(request, "barbero") };
 }
 export default function Barbero() {
-  return <PaginaBarbero titulo="Panel del barbero" descripcion="Próximamente vas a poder gestionar tu agenda desde acá.">
-    <Link to="/cuenta" className="underline underline-offset-4">Ver mi cuenta</Link>
+  return <PaginaBarbero titulo="Panel del barbero" descripcion="Consultá los turnos de tu jornada.">
+    <Link to="/barbero/agenda" className="font-medium text-blue-700 underline underline-offset-4 dark:text-blue-400">Ver mi agenda</Link>
   </PaginaBarbero>;
 }

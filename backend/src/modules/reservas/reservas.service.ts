@@ -93,7 +93,7 @@ export function calcularDias(jornadas: Jornada[], duracion: number, ahora = new 
   return dias;
 }
 
-async function jornadasBarbero(client: PoolClient, barbero: string): Promise<Jornada[]> {
+export async function jornadasBarbero(client: PoolClient, barbero: string): Promise<Jornada[]> {
   const resultado = await client.query<Jornada>(`
     SELECT dia_semana, to_char(hora_inicio, 'HH24:MI') AS hora_inicio,
       to_char(hora_fin, 'HH24:MI') AS hora_fin
@@ -102,7 +102,7 @@ async function jornadasBarbero(client: PoolClient, barbero: string): Promise<Jor
   return resultado.rows;
 }
 
-async function ocupacionesReserva(client: PoolClient, barbero: string, usuario: string, ahora: Date, excluir?: string) {
+export async function ocupacionesReserva(client: PoolClient, barbero: string, usuario: string, ahora: Date, excluir?: string) {
   const resultado = await client.query<Ocupacion>(`
     SELECT r.inicio, r.fin FROM reservas r
     WHERE r.estado <> 'cancelada'

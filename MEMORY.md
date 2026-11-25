@@ -1,13 +1,12 @@
 # MEMORY.md — BarberOs
-
 ## Estado actual
 
 - React Router 8 SSR + Vite + Tailwind; Express 5 + TypeScript + `pg`: auth, administración y reservas.
-- Base local `barber_os`: migraciones 001–005 aplicadas; reservas con motivo y actor de cancelación.
+- Base local `barber_os`: migraciones 001–006 aplicadas; atenciones y cobros con trazabilidad y restricciones únicas.
 - `db:migrate` transaccional y repetible; `db:seed` crea cuentas de `.env` sin modificar existentes.
 - Usuarios/servicios: gestión en modales y filtros; Barberos: ficha, servicios habilitados y jornada por día.
-- Menú admin, cliente y barbero (Panel y Mi cuenta); logout solo en Mi cuenta.
-- Reservas: alta/reprogramación/cancelación transaccionales, comprobante, historial paginado y detalle; sin correo.
+- Menú barbero: Panel, Agenda y Mi cuenta; logout solo en Mi cuenta.
+- Reservas: alta/reprogramación/cancelación transaccionales, comprobante, historial y detalle; sin correo. Barbero: «Ver reserva» incluye teléfono/correo del cliente como enlaces tel:/mailto: debajo del nombre; solo detalle propio, sin exponerlos en la agenda.
 
 ## Decisiones (y por qué)
 
@@ -17,7 +16,8 @@
 - Backend consulta rol/estado actuales; ficha de barbero inactiva también bloquea acceso.
 - Loaders/actions reenvían Cookie/Set-Cookie; `VITE_API_URL` default `http://localhost:3000`. JWT nunca en localStorage.
 - Paneles `/cliente|barbero|admin`, `/cuenta` común; sin sesión → login, rol incorrecto → su panel.
-- `PaginaBarbero` reutiliza `PaginaPanel`; `/cuenta` del barbero usa el mismo menú (Panel, Mi cuenta).
+- `/barbero/agenda` y GET API: consulta propia, día/semana en URL; lunes/Buenos Aires. `/barbero/reservas/:id`: detalle propio no cancelado; 404 uniforme ajeno/inválido. Solo confirmadas ofrecen acciones; cancelar/ausencia siguen deshabilitadas.
+- React Big Calendar + Luxon: excluye canceladas de grilla y contadores. «Sin reserva» sin acción dentro de jornada, «Fuera de jornada» fuera; ausente ocupa su franja.
 - UI Inter, monocromo/azul, responsive, `lang="es"`; tema `.dark`/localStorage y script antiparpadeo.
 - Sin eliminación/autodeshabilitación; estados de cuenta/barbero juntos; email reservado al desactivar.
 - Paginación backend fija de 10; filtros con Filtrar/Enter y Limpiar, estado en URL, página ajustable.
@@ -31,21 +31,20 @@
 - Alta READ COMMITTED: cuentas antes de perfiles; bloquea cliente → barbero → servicio y revalida.
 - Precio original y fin se guardan; precio/duración cambiados desde revisión exigen confirmar valores nuevos.
 - Comprobante por ID no consulta disponibilidad; recargar no duplica. Cancelar conserva historial y libera la franja.
-- Reprogramar: propietario, confirmada, inicio actual ≥ ahora + 2 h; reutiliza `/cliente/reservar?reprogramar=ID`, conserva ID y página del historial.
-- Reprogramar permite servicio/barbero/fecha/hora; mismo servicio conserva precio/duración, otro usa catálogo. Excluye la propia reserva de ocupaciones.
+- Reprogramar cliente: propietario/confirmada, ≥2 h; `/cliente/reservar?reprogramar=ID`, conserva ID/página. Permite servicio/barbero/fecha/hora; mismo servicio conserva precio/duración, otro usa catálogo.
+- Reprogramar barbero: modal; GET `/:id/opciones-reprogramacion` y POST `/:id/reprogramar` bajo `/api/barbero/reservas`. Solo propia/confirmada y antes del inicio; fecha/hora sin tocar precio/duración/servicio. Bloquea servicio inactivo/desasignado, excluye propia reserva de solapes barbero/cliente; revisión y plazo revalidados tras bloqueos. Redirige a nueva fecha conservando vista.
 - Cancelar: propietario/confirmada, ≥2 h; motivo obligatorio (trim, 1–500), actor de sesión. Diálogo con revisión optimista; conflicto exige revisar datos nuevos. Históricos sin motivo siguen NULL.
+- Atención/cobro: modal desde detalle; POST `/api/barbero/reservas/:id/atencion`, propia/confirmada y desde inicio. Revisión congelada; cuenta → cliente → reserva → barbero → servicio; transacción única y antiduplícados.
+- Servicio e importe precargados originales; cambiar servicio no cambia importe. ARS 0–9999999999,99 (coma/punto, dos decimales). Motivo trim 1–500 obligatorio si difiere servicio/importe, NULL si no. Original inactivo/desasignado permitido; alternativas activas/asignadas. Guarda servicio real, cobro, medio y actor, marca atendida sin alterar reserva original; vuelve a fecha/vista.
 
 ## Verificación y errores a evitar
 
-- Typecheck/build; 67 comprobaciones API de cancelación y previas de reprogramación. Navegador: motivo, Escape/foco, conflicto, persistencia y 320px.
-- Reservas de prueba eliminadas por ID, catálogo restaurado y sin usuarios nuevos. Servidores cerrados.
+- Reprogramar barbero: tipos/build; 43 consultas API + carrera y cruce de inicio durante UPDATE; cliente ≥2h intacto. Navegador: modal, cambio de día, 320px, servicio desactivado antes/después de abrir, conflicto conserva selección y turno. Atención/cobro: 38 consultas y rollback simulado previos.
+- Contacto: tipos/build y API con credenciales existentes; campos coinciden con ficha/cuenta, acceso restringido; navegador: enlaces y orden correctos, sin desborde a 320px. Sin modificar datos. Pruebas previas retiradas; servidores cerrados.
 - Futuros escritores deben respetar bloqueos: no hay exclusión SQL de solapes. API en `backend/README.md`.
 - Escapar %, _ y barra inversa en búsqueda ILIKE; contar y paginar en la misma instantánea SQL.
 - Validar redirectTo normalizado; al requerir sesión quitar `.data` y `_routes` internos para volver a la pantalla.
-- PowerShell 5.1: sin `&&`; JS por stdin con escapes Unicode para evitar corrupción.
-- pg requiere `connectionString` explícito; dotenv con path absoluto y override si falla por cwd.
 
 ## Pendiente
-
-- Pendientes: excepción admin al plazo, bloqueos, agenda y reservas por barbero/admin; sin correo.
+- Pendientes: excepción admin al plazo, bloqueos, marcar ausente, reservas por barbero/admin, atención sin turno, corrección de cobros e ingresos; sin correo.
 - Sin recuperación/verificación de email, cambio de clave autogestionado ni refresh token; un JWT sobrevive a logout hasta expirar o desactivar la cuenta.

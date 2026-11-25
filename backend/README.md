@@ -114,6 +114,78 @@ autogestionado para clientes/barberos, refresh token ni límite de intentos.
 Logout elimina la cookie, pero no revoca una copia del JWT antes de su vencimiento.
 El cambio administrativo de contraseña tampoco revoca sesiones existentes.
 
+### Agenda del barbero
+
+`GET /api/barbero/agenda?fecha=AAAA-MM-DD&vista=dia|semana` requiere sesión de
+barbero. Por defecto devuelve el día actual en Buenos Aires; la semana empieza
+el lunes. Incluye la jornada semanal y los turnos propios del período con
+cliente, servicio, estado, fecha, inicio y fin. Excluye reservas canceladas.
+No acepta un identificador de barbero ni modifica reservas.
+
+`GET /api/barbero/reservas/:id` consulta el detalle de un turno asignado al
+barbero autenticado: cliente, servicio, horario, duración reservada, precio de
+referencia y estado. Incluye `cliente_telefono` de la ficha y `cliente_email` de
+su cuenta, mostrados como enlaces `tel:` y `mailto:` debajo del nombre del cliente.
+Devuelve `404` para IDs inválidos, turnos ajenos o cancelados.
+La pantalla `/barbero/reservas/:id` conserva fecha/vista de la agenda en la URL.
+En reservas confirmadas permite registrar atención/cobro y reprogramar en modales;
+cancelar y marcar ausencia siguen deshabilitadas. Reprogramar se deshabilita
+cuando el turno ya comenzó.
+El detalle incluye `servicio_reservado_id`, `inicio`, `revision` y las opciones
+`servicios` (original más servicios activos asignados al barbero).
+
+#### Reprogramación por el barbero
+
+- `GET /api/barbero/reservas/:id/opciones-reprogramacion`: devuelve
+  `{ reserva, dias, hoy, zonaHoraria }`; `reserva` incluye el turno actual y
+  su `revision`. Solo reservas propias, confirmadas y antes de su inicio.
+- `POST /api/barbero/reservas/:id/reprogramar`: acepta exclusivamente
+  `{ fecha: "AAAA-MM-DD", hora: "HH:MM", revision: "..." }`.
+- Mantiene ID, cliente, barbero, servicio, precio y duración reservados;
+  únicamente actualiza `inicio` y `fin`.
+- No aplica el mínimo de dos horas del cliente. El inicio original y el nuevo
+  deben seguir siendo futuros al ejecutar el UPDATE, tras esperar bloqueos.
+- Disponibilidad: hoy + seis días calendario, Buenos Aires, inicios cada 15
+  minutos, jornada completa, sin superposición del barbero ni del cliente.
+  La propia reserva se excluye; las franjas usan `[inicio, fin)`.
+- Si el servicio fue desactivado o desasignado, rechaza tanto la consulta como
+  el guardado y conserva el turno original.
+- Transacción READ COMMITTED: cuenta → cliente → reserva → barbero → servicio;
+  revisión optimista y disponibilidad revalidadas con los bloqueos adquiridos.
+- `200`: `{ id, fecha, mensaje }`; `400` por datos inválidos/campos extra,
+  `404` por recurso ajeno/inválido, `409` por turno iniciado, estado/revisión
+  modificados, servicio no habilitado o franja ocupada.
+- Tras guardar, el frontend redirige a la agenda de la **nueva fecha** y conserva
+  Día/Semana. El límite de dos horas y el flujo del cliente no cambian.
+
+`POST /api/barbero/reservas/:id/atencion` requiere sesión de barbero:
+
+```json
+{
+  "servicio": "UUID del servicio realizado",
+  "importe": "12000.50",
+  "medio_pago": "efectivo",
+  "observacion": "Motivo si cambia servicio o importe",
+  "revision": "Revisión recibida al abrir el detalle"
+}
+```
+
+- Reserva propia y confirmada, desde su inicio (reloj del servidor). Nunca cambia
+  servicio, horario ni precio originales de la reserva.
+- Importe ARS entre 0 y 9999999999,99, hasta dos decimales; admite coma o punto
+  decimal y se persiste como `numeric(12,2)`. No hay procesamiento de pagos.
+- `medio_pago`: `efectivo`, `transferencia` o `tarjeta`.
+- Si cambia servicio o importe frente a la reserva, exige `observacion`
+  de 1–500 caracteres sin espacios extremos. Si no cambia nada, guarda NULL.
+- Conserva el servicio y precio reservados aunque el servicio haya sido
+  desactivado/desasignado; las alternativas deben seguir activas y asignadas.
+- En una transacción bloquea cuenta → cliente → reserva → barbero → servicio,
+  registra atención y cobro y marca la reserva atendida. Restricciones únicas
+  evitan atención/cobro duplicados; un fallo revierte las tres escrituras.
+- Devuelve `201` con `{ id, mensaje }`; `400` por datos inválidos, `404` por
+  recurso ajeno/inexistente, `409` si cambió la revisión, estado o habilitación,
+  o si el turno aún no comenzó. El frontend vuelve con `303` a la agenda.
+
 ### Administración de usuarios
 
 Todas las rutas requieren sesión de administrador y devuelven `Cache-Control: no-store`.

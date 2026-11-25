@@ -3,6 +3,7 @@ import { PaginaPanel, type EnlacePanel } from "./pagina-panel";
 
 const menu: EnlacePanel[] = [
   { to: "/barbero", label: "Panel", end: true },
+  { to: "/barbero/agenda", label: "Agenda" },
   { to: "/cuenta", label: "Mi cuenta" },
 ];
 

@@ -80,7 +80,7 @@ export function AccionesReserva({ volver, children }: { volver: string; children
   </div>;
 }
 
-export function ResumenReserva({ filas }: { filas: { etiqueta: string; valor: string; editar?: string }[] }) {
+export function ResumenReserva({ filas }: { filas: { etiqueta: string; valor: ReactNode; editar?: string }[] }) {
   return <dl className="divide-y divide-neutral-200 border-y border-neutral-200 dark:divide-white/10 dark:border-white/10">
     {filas.map(({ etiqueta, valor, editar }) => <div key={etiqueta} className="flex items-start justify-between gap-4 py-4">
       <div className="min-w-0">
