@@ -1,9 +1,9 @@
 import { Form, Link } from "react-router";
 import type { Route } from "./+types/cuenta";
 import { homePorRol, requerirUsuario } from "../lib/sesion.server";
-import { CabeceraSesion } from "../components/cabecera-sesion";
 import { enlaceAuth } from "../components/pagina-auth";
 import { PaginaAdmin } from "../components/pagina-admin";
+import { PaginaBarbero } from "../components/pagina-barbero";
 import { PaginaCliente } from "../components/pagina-cliente";
 
 export function meta() { return [{ title: "Mi cuenta — BarberOs" }]; }
@@ -36,15 +36,6 @@ export default function Cuenta({ loaderData: { usuario, panel } }: Route.Compone
   );
   if (usuario.rol === "administrador") return <PaginaAdmin titulo="Mi cuenta">{contenido}</PaginaAdmin>;
   if (usuario.rol === "cliente") return <PaginaCliente titulo="Mi cuenta">{contenido}</PaginaCliente>;
-  return (
-    <div className="min-h-screen text-neutral-900 dark:text-stone-100">
-      <div className="mx-auto max-w-5xl px-6 pb-16 sm:px-8">
-        <CabeceraSesion />
-        <main className="pt-16 sm:pt-24">
-          <h1 className="text-4xl font-semibold tracking-tight">Mi cuenta</h1>
-          {contenido}
-        </main>
-      </div>
-    </div>
-  );
+  return <PaginaBarbero titulo="Mi cuenta">{contenido}</PaginaBarbero>;
 }
+

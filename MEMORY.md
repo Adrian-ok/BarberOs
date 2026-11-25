@@ -6,7 +6,7 @@
 - Base local `barber_os`: migraciones 001–005 aplicadas; reservas con motivo y actor de cancelación.
 - `db:migrate` transaccional y repetible; `db:seed` crea cuentas de `.env` sin modificar existentes.
 - Usuarios/servicios: gestión en modales y filtros; Barberos: ficha, servicios habilitados y jornada por día.
-- Menú admin y menú cliente (Panel, Historial, Mi cuenta); logout solo en Mi cuenta.
+- Menú admin, cliente y barbero (Panel y Mi cuenta); logout solo en Mi cuenta.
 - Reservas: alta/reprogramación/cancelación transaccionales, comprobante, historial paginado y detalle; sin correo.
 
 ## Decisiones (y por qué)
@@ -17,6 +17,7 @@
 - Backend consulta rol/estado actuales; ficha de barbero inactiva también bloquea acceso.
 - Loaders/actions reenvían Cookie/Set-Cookie; `VITE_API_URL` default `http://localhost:3000`. JWT nunca en localStorage.
 - Paneles `/cliente|barbero|admin`, `/cuenta` común; sin sesión → login, rol incorrecto → su panel.
+- `PaginaBarbero` reutiliza `PaginaPanel`; `/cuenta` del barbero usa el mismo menú (Panel, Mi cuenta).
 - UI Inter, monocromo/azul, responsive, `lang="es"`; tema `.dark`/localStorage y script antiparpadeo.
 - Sin eliminación/autodeshabilitación; estados de cuenta/barbero juntos; email reservado al desactivar.
 - Paginación backend fija de 10; filtros con Filtrar/Enter y Limpiar, estado en URL, página ajustable.
@@ -46,5 +47,5 @@
 
 ## Pendiente
 
-- Pendientes: excepción admin al plazo, bloqueos, agenda y reservas por barbero/admin; sin correo. Sin menú de panel en el recorrido.
+- Pendientes: excepción admin al plazo, bloqueos, agenda y reservas por barbero/admin; sin correo.
 - Sin recuperación/verificación de email, cambio de clave autogestionado ni refresh token; un JWT sobrevive a logout hasta expirar o desactivar la cuenta.
