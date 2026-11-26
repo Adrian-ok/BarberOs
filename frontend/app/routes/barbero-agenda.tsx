@@ -2,18 +2,50 @@ import { DateTime } from "luxon";
 import { useState } from "react";
 import { data, Form, Link, redirect, replace, useNavigation } from "react-router";
 import type { Route } from "./+types/barbero-agenda";
-import { api, errorApi, type AgendaBarbero, type ClienteParaReserva, type OpcionesAltaBarbero } from "../lib/api.server";
+import {
+  api, errorApi, type AgendaBarbero, type AvisoReservasAtencion, type ClienteParaReserva,
+  type OpcionesAltaBarbero, type OpcionesAtencionSinReserva,
+} from "../lib/api.server";
 import { requerirRol } from "../lib/sesion.server";
 import { PaginaBarbero } from "../components/pagina-barbero";
 import { CalendarioAgenda } from "../components/calendario-agenda";
 import { fechaReserva, precioReserva, ResumenReserva } from "../components/flujo-reserva";
 import { botonPrincipal, enlaceAuth } from "../components/pagina-auth";
+import { FormularioAtencionSinReserva } from "../components/formulario-atencion";
 
-export function meta({ loaderData }: Route.MetaArgs) { return [{ title: `${loaderData?.modo === "alta" ? "Crear reserva" : "Mi agenda"} — BarberOs` }]; }
+const tituloAtencion = "Registrar atención sin reserva";
+export function meta({ loaderData }: Route.MetaArgs) {
+  const titulo = loaderData?.modo === "atencion" ? tituloAtencion : loaderData?.modo === "alta" ? "Crear reserva" : "Mi agenda";
+  return [{ title: `${titulo} — BarberOs` }];
+}
 export const headers: Route.HeadersFunction = () => ({ "Cache-Control": "no-store" });
 const url = (fecha: string, vista: AgendaBarbero["vista"]) => `/barbero/agenda?fecha=${fecha}&vista=${vista}`;
 function urlAlta(fecha: string, vista: string, seleccion: Record<string, string> = {}) {
   return `/barbero/agenda?${new URLSearchParams({ nueva: "1", fecha, vista, ...seleccion })}`;
+}
+
+function filtrosAgenda(params: URLSearchParams) {
+  const fecha = params.get("fecha") ?? "";
+  const vista = params.get("vista") === "semana" ? "semana" : "dia";
+  const filtros = new URLSearchParams({ vista });
+  if (/^\d{4}-\d{2}-\d{2}$/.test(fecha) && fecha >= "0001-01-01" && DateTime.fromISO(fecha).isValid) {
+    filtros.set("fecha", fecha);
+  }
+  return filtros;
+}
+
+async function cargarAtencion(request: Request, params: URLSearchParams) {
+  const filtros = filtrosAgenda(params);
+  const volver = `/barbero/agenda?${filtros}`;
+  filtros.set("atencion", "1");
+  const contexto = { modo: "atencion" as const, volver, destino: `/barbero/agenda?${filtros}` };
+  const response = await api(request, "/barbero/atenciones/opciones");
+  if (!response.ok) {
+    return data({ ...contexto, opciones: null, error: (await errorApi(response)).message }, { status: response.status });
+  }
+  return data({
+    ...contexto, opciones: await response.json() as OpcionesAtencionSinReserva, solicitud: crypto.randomUUID(), error: null,
+  });
 }
 
 async function cargarAlta(request: Request, params: URLSearchParams) {
@@ -41,17 +73,21 @@ async function cargarAlta(request: Request, params: URLSearchParams) {
 export async function loader({ request }: Route.LoaderArgs) {
   await requerirRol(request, "barbero");
   const filtros = new URL(request.url).searchParams;
+  if (filtros.get("atencion") === "1") return cargarAtencion(request, filtros);
   if (filtros.get("nueva") === "1") return cargarAlta(request, filtros);
   const creada = filtros.get("creada") === "1";
   const cancelada = filtros.get("cancelada") === "1";
   const ausente = filtros.get("ausente") === "1";
+  const atencionCargada = filtros.get("atencionCargada") === "1";
   const consulta = new URLSearchParams(filtros);
   consulta.delete("creada");
   consulta.delete("cancelada");
   consulta.delete("ausente");
+  consulta.delete("atencionCargada");
   const response = await api(request, `/barbero/agenda?${consulta}`);
   const headers = { "Cache-Control": "no-store" };
-  if (!response.ok) return data({ modo: "agenda" as const, agenda: null, error: (await errorApi(response)).message, creada, cancelada, ausente },
+  if (!response.ok) return data({ modo: "agenda" as const, agenda: null, error: (await errorApi(response)).message,
+    creada, cancelada, ausente, atencionCargada },
     { status: response.status, headers });
   const agenda = await response.json() as AgendaBarbero;
   if (!filtros.has("fecha") || !filtros.has("vista")) {
@@ -59,9 +95,33 @@ export async function loader({ request }: Route.LoaderArgs) {
     if (cancelada) destino.searchParams.set("cancelada", "1");
     if (ausente) destino.searchParams.set("ausente", "1");
     if (creada) destino.searchParams.set("creada", "1");
+    if (atencionCargada) destino.searchParams.set("atencionCargada", "1");
     throw replace(destino.pathname + destino.search, { headers });
   }
-  return data({ modo: "agenda" as const, agenda, error: null, creada, cancelada, ausente }, { headers });
+  return data({ modo: "agenda" as const, agenda, error: null, creada, cancelada, ausente, atencionCargada }, { headers });
+}
+
+async function guardarAtencion(request: Request, params: URLSearchParams, form: FormData) {
+  const campo = (k: string) => String(form.get(k) ?? "");
+  const tipoCliente = campo("tipo_cliente");
+  const tipoMomento = campo("tipo_momento");
+  const response = await api(request, "/barbero/atenciones", {
+    solicitud: campo("solicitud"),
+    cliente: tipoCliente === "ocasional" ? { tipo: tipoCliente, nombre: campo("nombre"), telefono: campo("telefono") }
+      : { tipo: tipoCliente, id: campo("cliente") },
+    momento: tipoMomento === "anterior" ? { tipo: tipoMomento, fecha: campo("fecha"), hora: campo("hora") }
+      : { tipo: tipoMomento },
+    servicio: campo("servicio"), importe: campo("importe"), medio_pago: campo("medio_pago"),
+    revision_aviso: campo("revision_aviso") || undefined,
+  });
+  if (!response.ok) {
+    const conflicto: { aviso?: AvisoReservasAtencion } | null = response.status === 409
+      ? await response.clone().json().catch(() => null) : null;
+    return data({ error: await errorApi(response), aviso: conflicto?.aviso }, { status: response.status });
+  }
+  const volver = filtrosAgenda(params);
+  volver.set("atencionCargada", "1");
+  return redirect(`/barbero/agenda?${volver}`, 303);
 }
 
 export async function action({ request }: Route.ActionArgs) {
@@ -69,10 +129,13 @@ export async function action({ request }: Route.ActionArgs) {
   const params = new URL(request.url).searchParams;
   const vista = params.get("vista") === "semana" ? "semana" : "dia";
   const form = await request.formData();
+  if (params.get("atencion") === "1") return guardarAtencion(request, params, form);
   const campo = (k: string) => String(form.get(k) ?? "");
   const cliente = campo("cliente"), servicio = campo("servicio"), fecha = campo("fecha");
-  const response = await api(request, "/barbero/reservas", { cliente, servicio, fecha, hora: campo("hora"),
-    duracion_minutos: Number(campo("duracion_minutos")), precio_referencia: campo("precio_referencia") });
+  const response = await api(request, "/barbero/reservas", {
+    cliente, servicio, fecha, hora: campo("hora"),
+    duracion_minutos: Number(campo("duracion_minutos")), precio_referencia: campo("precio_referencia")
+  });
   if (!response.ok) {
     const { message } = await errorApi(response);
     return redirect(urlAlta(params.get("fecha") ?? fecha, vista, { cliente, servicio, aviso: message }), 303);
@@ -88,12 +151,14 @@ function Contenido({ agenda }: { agenda: AgendaBarbero }) {
     : `${desde.toFormat("d MMM")} – ${desde.plus({ days: 6 }).toFormat("d MMM yyyy")}`;
   const { turnos, vista } = agenda;
   return <>
-    <div className="mb-4 flex justify-end">
+    <div className="mb-4 grid gap-2 sm:flex sm:justify-end">
+      <Link className={`${boton} min-h-11 text-center hover:bg-neutral-100 dark:hover:bg-white/10`}
+        to={`${url(agenda.fecha, vista)}&atencion=1`}>{tituloAtencion}</Link>
       <Link className={botonPrincipal + " sm:!w-auto"} to={urlAlta(agenda.fecha, vista)}>Crear reserva</Link>
     </div>
     <dl className="mb-5 grid grid-cols-3 gap-2">
       {([["Reservas", turnos.length], ["Atendidas", turnos.filter(t => t.estado === "atendida").length],
-        ["Pendientes", turnos.filter(t => t.estado === "confirmada").length]] as const).map(([nombre, valor]) =>
+      ["Pendientes", turnos.filter(t => t.estado === "confirmada").length]] as const).map(([nombre, valor]) =>
         <div key={nombre} className="rounded-lg bg-neutral-100 px-3 py-3 dark:bg-white/5">
           <dt className="text-xs text-neutral-600 sm:text-sm dark:text-neutral-300">{nombre}</dt>
           <dd className={`mt-1 text-xl font-semibold tabular-nums ${nombre === "Atendidas" ? "text-emerald-700 dark:text-emerald-400" : ""}`}>{valor}</dd>
@@ -120,8 +185,18 @@ function Contenido({ agenda }: { agenda: AgendaBarbero }) {
 
 export default function Agenda({ loaderData }: Route.ComponentProps) {
   if (loaderData.modo === "alta") return <AltaReserva datos={loaderData} />;
+  if (loaderData.modo === "atencion") return <PaginaBarbero titulo={tituloAtencion}
+    descripcion="Cargá un servicio ya realizado y el importe que cobraste.">
+    <div className="max-w-xl space-y-6">
+      <Link to={loaderData.volver} className={`inline-flex ${enlaceAuth}`}>Volver a la agenda</Link>
+      {loaderData.opciones ? <FormularioAtencionSinReserva opciones={loaderData.opciones}
+        solicitud={loaderData.solicitud} destino={loaderData.destino} />
+        : <p role="alert">{loaderData.error}</p>}
+    </div>
+  </PaginaBarbero>;
   return <PaginaBarbero titulo="Mi agenda">
     {loaderData.creada ? <p role="status" className="mb-4 rounded-xl bg-blue-50 p-4 text-sm dark:bg-blue-950/30">La reserva quedó confirmada.</p> : null}
+    {loaderData.atencionCargada ? <p role="status" className="mb-4 rounded-xl bg-blue-50 p-4 text-sm dark:bg-blue-950/30">Atención y cobro registrados.</p> : null}
     {loaderData.cancelada ? <p role="status" className="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 dark:border-blue-400/25 dark:bg-blue-950/30 dark:text-blue-200">
       La reserva fue cancelada. El horario quedó disponible.
     </p> : null}
@@ -159,7 +234,7 @@ function AltaReserva({ datos }: { datos: Awaited<ReturnType<typeof cargarAlta>> 
           <p className="text-sm">Seleccioná el cliente.{resultados.hayMas ? " Hay más coincidencias; podés precisar la búsqueda." : ""}</p>
           <ul className="divide-y divide-neutral-200 dark:divide-white/15">{resultados.clientes.map(c =>
             <li key={c.id}><Link to={enlace({ cliente: c.id })} className="block py-3">
-              <span className={enlaceAuth}>{c.nombre}</span> <span className="break-all text-sm">{c.email}</span>
+              <span className={enlaceAuth}>{c.nombre}</span> - <span className="break-all text-sm">{c.email}</span>
             </Link></li>)}</ul>
         </> : <p role="status">No se encontró un cliente con cuenta activa. Si no tiene cuenta, pedile al administrador que la cree.</p> : null}
       </> : <>
@@ -201,7 +276,7 @@ function HorarioAlta({ opciones, servicio, fechaAgenda }: {
     <label className="block">Fecha<select className={campoAlta} value={fecha} onChange={e => { setFecha(e.target.value); setHora(""); }}>
       {dias.map(d => <option key={d.fecha} value={d.fecha}>{fechaReserva(d.fecha)}</option>)}
     </select></label>
-    <label className="block">Horario (Buenos Aires)<select className={campoAlta} value={hora} onChange={e => setHora(e.target.value)} required>
+    <label className="block">Horario<select className={campoAlta} value={hora} onChange={e => setHora(e.target.value)} required>
       <option value="" disabled>Elegí un horario</option>
       {dia?.horas.map(h => <option key={h.inicio} value={h.inicio}>{h.inicio} a {h.fin}</option>)}
     </select></label>
@@ -210,11 +285,13 @@ function HorarioAlta({ opciones, servicio, fechaAgenda }: {
   return <section className="space-y-4">
     <h2 className="text-lg font-semibold">Revisá la reserva</h2>
     <ResumenReserva filas={[{ etiqueta: "Cliente", valor: opciones.cliente.nombre }, { etiqueta: "Servicio", valor: servicio.nombre },
-      { etiqueta: "Fecha y horario", valor: `${fechaReserva(fecha)} · ${hora} a ${turno.fin}` },
-      { etiqueta: "Precio de referencia", valor: precioReserva(servicio.precio_referencia) }]} />
+    { etiqueta: "Fecha y horario", valor: `${fechaReserva(fecha)} · ${hora} a ${turno.fin}` },
+    { etiqueta: "Precio de referencia", valor: precioReserva(servicio.precio_referencia) }]} />
     <Form method="post" className="space-y-3">
-      {Object.entries({ cliente: opciones.cliente.id, servicio: servicio.id, fecha, hora, precio_referencia: servicio.precio_referencia,
-        duracion_minutos: servicio.duracion_minutos }).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+      {Object.entries({
+        cliente: opciones.cliente.id, servicio: servicio.id, fecha, hora, precio_referencia: servicio.precio_referencia,
+        duracion_minutos: servicio.duracion_minutos
+      }).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <button type="button" className={enlaceAuth} onClick={() => setRevisar(false)}>Cambiar horario</button>
       <button className={botonPrincipal} disabled={pendiente}>{pendiente ? "Confirmando…" : "Confirmar reserva"}</button>
     </Form>

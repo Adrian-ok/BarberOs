@@ -8,10 +8,11 @@ import { reservasRoutes } from '../modules/reservas/reservas.routes.js';
 import { buscarClientesParaBarbero, consultarOpcionesPorBarbero, crearReservaPorBarbero } from '../modules/reservas/reservas.controller.js';
 import { consultarAgenda, consultarReservaBarbero } from '../modules/barberos/agenda.js';
 import { autenticar, autorizarRoles } from '../middlewares/auth.js';
-import { registrarAtencion } from '../modules/barberos/atenciones.js';
+import { opcionesAtencionSinReserva, registrarAtencion, registrarAtencionSinReserva } from '../modules/barberos/atenciones.js';
 import { opcionesReprogramacionBarbero, reprogramarReservaBarbero } from '../modules/barberos/reprogramacion.js';
 import { cancelarReservaBarbero } from '../modules/barberos/cancelacion.js';
 import { marcarAusenciaReservaBarbero } from '../modules/barberos/ausencia.js';
+import { detalleHistorialAtencion, exportarHistorialAtenciones, listarHistorialAtenciones } from '../modules/barberos/historial.js';
 
 export const apiRouter = Router();
 
@@ -26,6 +27,11 @@ apiRouter.use('/barbero', (_req, res, next) => {
   next();
 }, autenticar, autorizarRoles('barbero'));
 apiRouter.get('/barbero/agenda', consultarAgenda);
+apiRouter.get('/barbero/historial', listarHistorialAtenciones);
+apiRouter.get('/barbero/historial/exportar', exportarHistorialAtenciones);
+apiRouter.get('/barbero/historial/:id', detalleHistorialAtencion);
+apiRouter.get('/barbero/atenciones/opciones', opcionesAtencionSinReserva);
+apiRouter.post('/barbero/atenciones', registrarAtencionSinReserva);
 apiRouter.get('/barbero/reservas/clientes', buscarClientesParaBarbero);
 apiRouter.get('/barbero/reservas/opciones', consultarOpcionesPorBarbero);
 apiRouter.post('/barbero/reservas', crearReservaPorBarbero);

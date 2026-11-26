@@ -235,6 +235,34 @@ asignados al barbero).
   recurso ajeno/inexistente, `409` si cambió la revisión, estado o habilitación,
   o si el turno aún no comenzó. El frontend vuelve con `303` a la agenda.
 
+#### Atención sin reserva
+
+- `GET /api/barbero/atenciones/opciones`: servicios activos asignados, límites
+  `fecha_minima` y `hoy` en Buenos Aires, y `aviso` con `revision` y horarios.
+- `POST /api/barbero/atenciones`: recibe `solicitud` (UUID por envío), `cliente`
+  (`{ tipo: "registrado", id }` de usuario o `{ tipo: "ocasional", nombre, telefono }`),
+  `momento` (`{ tipo: "ahora" }` o `{ tipo: "anterior", fecha, hora }`), `servicio`,
+  `importe`, `medio_pago` y, si se confirmó el aviso, `revision_aviso`.
+- Las cargas anteriores admiten hoy y los seis días previos, sin horas futuras.
+  Para `ahora`, una revisión de aviso faltante o desactualizada devuelve `409` con
+  `aviso` actualizado. Solo cuentan las reservas confirmadas propias en curso
+  o que empiezan en los próximos 30 minutos.
+- `201 { id, mensaje }` al guardar; `200` para un reintento del mismo envío.
+  La ficha ocasional, la atención sin reserva y el cobro se guardan en una sola
+  transacción. `fecha_atencion` indica cuándo se atendió y `cobros.fecha` cuándo se cargó.
+
+#### Historial de atenciones del barbero
+
+- `GET /api/barbero/historial`: `{ atenciones, paginacion }`, 10 por página.
+  Acepta `desde`/`hasta` (fechas inclusivas en Buenos Aires), `cliente` (nombre
+  parcial), `origen` (`con_reserva` u `ocasional`) y `pagina`.
+- `GET /api/barbero/historial/:id`: `{ atencion }`, con el horario del turno si
+  existe. Devuelve `404` para IDs inválidos, ajenos o inexistentes.
+- `GET /api/barbero/historial/exportar`: `.xlsx` con todas las filas filtradas,
+  sin `pagina`. Comparte el orden descendente por fecha de atención e ID.
+- Las tres rutas requieren sesión de barbero y consultan sus atenciones
+  registradas, con o sin reserva.
+
 ### Administración de usuarios
 
 Todas las rutas requieren sesión de administrador y devuelven `Cache-Control: no-store`.

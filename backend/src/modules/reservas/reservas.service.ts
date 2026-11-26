@@ -186,6 +186,15 @@ export async function buscarClientesReserva(busqueda: string) {
   return { clientes: resultado.rows.slice(0, 10), hayMas: resultado.rows.length > 10 };
 }
 
+export async function serviciosActivosBarbero(client: Pick<PoolClient, 'query'>, barbero: string) {
+  const resultado = await client.query<ServicioReserva>(`
+    SELECT s.id, s.nombre, s.precio_referencia, s.duracion_minutos FROM servicios s
+    JOIN barbero_servicios bs ON bs.servicio_id = s.id
+    WHERE bs.barbero_id = $1 AND s.activo ORDER BY lower(s.nombre), s.id
+  `, [barbero]);
+  return resultado.rows;
+}
+
 export async function opcionesPorBarbero(actor: string, cliente: string, servicio?: string) {
   const client = await pool.connect();
   try {
@@ -198,17 +207,13 @@ export async function opcionesPorBarbero(actor: string, cliente: string, servici
     const barbero = await client.query('SELECT id FROM barberos WHERE usuario_id = $1 AND activo', [actor]);
     if (!barbero.rowCount) throw new AppError('Tu ficha de barbero ya no está habilitada.', 403);
     const barberoId = barbero.rows[0].id;
-    const catalogo = await client.query<ServicioReserva>(`
-      SELECT s.id, s.nombre, s.precio_referencia, s.duracion_minutos FROM servicios s
-      JOIN barbero_servicios bs ON bs.servicio_id = s.id
-      WHERE bs.barbero_id = $1 AND s.activo ORDER BY lower(s.nombre), s.id
-    `, [barberoId]);
-    const elegido = catalogo.rows.find(s => s.id === servicio);
+    const servicios = await serviciosActivosBarbero(client, barberoId);
+    const elegido = servicios.find(s => s.id === servicio);
     const ahora = new Date();
     const dias = elegido ? calcularDias(await jornadasBarbero(client, barberoId), elegido.duracion_minutos,
       ahora, await ocupacionesReserva(client, barberoId, cliente, ahora)) : [];
     await client.query('COMMIT');
-    return { cliente: ficha.rows[0], servicios: catalogo.rows, dias };
+    return { cliente: ficha.rows[0], servicios, dias };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;

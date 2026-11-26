@@ -112,6 +112,18 @@ export type ReservaBarbero = Pick<ComprobanteReserva,
 
 export type ServicioAtencion = Pick<Servicio, "id" | "nombre" | "precio_referencia">;
 
+export interface AvisoReservasAtencion {
+  revision: string | null;
+  reservas: { fecha: string; hora_inicio: string; hora_fin: string }[];
+}
+
+export interface OpcionesAtencionSinReserva {
+  servicios: ServicioAtencion[];
+  hoy: string;
+  fecha_minima: string;
+  aviso: AvisoReservasAtencion;
+}
+
 export interface ReprogramacionBarbero {
   reserva: Pick<ReservaBarbero, "id" | "cliente" | "servicio" | "fecha" | "hora_inicio" | "hora_fin" | "revision">;
   hoy: string;
@@ -138,7 +150,36 @@ export interface ListadoReservas {
   paginacion: ListadoUsuarios["paginacion"];
 }
 
-export async function api(request: Request, ruta: string, body?: unknown): Promise<Response> {
+export interface AtencionHistorial {
+  id: string;
+  fecha: string;
+  cliente: string;
+  servicio: string;
+  origen: "con_reserva" | "ocasional";
+  importe: string | null;
+  medio_pago: "efectivo" | "transferencia" | "tarjeta" | null;
+}
+
+export interface DetalleAtencionHistorial extends AtencionHistorial {
+  reserva_inicio: string | null;
+  reserva_fin: string | null;
+}
+
+export interface ListadoAtenciones {
+  atenciones: AtencionHistorial[];
+  paginacion: ListadoUsuarios["paginacion"];
+}
+
+export function filtrosHistorialAtenciones(params: URLSearchParams) {
+  return {
+    desde: params.get("desde") ?? "",
+    hasta: params.get("hasta") ?? "",
+    cliente: (params.get("cliente") ?? "").trim(),
+    origen: params.get("origen") ?? "",
+  };
+}
+
+export async function api(request: Request, ruta: string, body?: unknown, signal = AbortSignal.timeout(10_000)): Promise<Response> {
   const headers = new Headers();
   const cookie = request.headers.get("Cookie");
   if (cookie) headers.set("Cookie", cookie);
@@ -155,7 +196,7 @@ export async function api(request: Request, ruta: string, body?: unknown): Promi
       method: body === undefined ? "GET" : "POST",
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(10_000),
+      signal,
       cache: "no-store",
       redirect: "error",
     });

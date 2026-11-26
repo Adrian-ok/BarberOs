@@ -12,6 +12,8 @@ export default [
   route("cliente/historial/:id", "routes/cliente-reserva-detalle.tsx"),
   route("barbero", "routes/barbero.tsx"),
   route("barbero/agenda", "routes/barbero-agenda.tsx"),
+  route("barbero/historial/:id?", "routes/barbero-historial.tsx"),
+  route("barbero/historial/exportar", "routes/barbero-historial-exportar.ts"),
   route("barbero/reservas/:id", "routes/barbero-reserva-detalle.tsx"),
   route("admin", "routes/admin.tsx"),
   route("admin/usuarios", "routes/admin-usuarios.tsx"),
