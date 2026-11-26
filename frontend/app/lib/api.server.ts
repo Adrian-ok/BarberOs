@@ -145,6 +145,18 @@ export interface AgendaBarbero {
   jornada: { dia_semana: number; inicio: string; fin: string }[];
 }
 
+export interface PanelBarbero {
+  desde: string;
+  hasta: string;
+  turno: (Pick<AgendaBarbero["turnos"][number], "id" | "fecha" | "inicio" | "fin" | "cliente" | "servicio"> & {
+    enCurso: boolean;
+  }) | null;
+  atenciones: { total: number; conReserva: number; sinReserva: number };
+  cobros: { total: string; efectivo: string; transferencia: string; tarjeta: string };
+  ausencias: number;
+  cancelaciones: number;
+}
+
 export interface ListadoReservas {
   reservas: ComprobanteReserva[];
   paginacion: ListadoUsuarios["paginacion"];

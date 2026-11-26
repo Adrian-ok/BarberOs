@@ -114,6 +114,18 @@ autogestionado para clientes/barberos, refresh token ni límite de intentos.
 Logout elimina la cookie, pero no revoca una copia del JWT antes de su vencimiento.
 El cambio administrativo de contraseña tampoco revoca sesiones existentes.
 
+### Panel del barbero
+
+`GET /api/barbero/panel?periodo=hoy|semana|mes` requiere sesión de barbero.
+Por defecto consulta hoy; la semana va de lunes a domingo y el mes es el actual
+en Buenos Aires. Devuelve `desde` y `hasta` inclusivos, `atenciones` (total, con
+reserva y sin reserva), `cobros` (total y por medio de pago, como importes
+decimales en ARS), `ausencias` y `cancelaciones`. Los cobros siguen la fecha de
+atención; los estados de las reservas siguen el inicio programado.
+
+`turno` es la reserva confirmada propia en curso o la próxima, incluso si
+queda fuera del período elegido. Es `null` si no hay ninguna.
+
 ### Agenda del barbero
 
 `GET /api/barbero/agenda?fecha=AAAA-MM-DD&vista=dia|semana` requiere sesión de

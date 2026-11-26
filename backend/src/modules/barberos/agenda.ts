@@ -10,6 +10,102 @@ const filtros = z.strictObject({
   vista: z.enum(['dia', 'semana'], 'Elegí la vista diaria o semanal.').default('dia'),
 });
 
+const filtrosPanel = z.strictObject({
+  periodo: z.enum(['hoy', 'semana', 'mes'], 'Elegí Hoy, Esta semana o Este mes.').default('hoy'),
+});
+
+interface ResumenPanel {
+  desde: string;
+  hasta: string;
+  turno: {
+    id: string; enCurso: boolean; fecha: string; inicio: string; fin: string; cliente: string; servicio: string;
+  } | null;
+  conReserva: number;
+  sinReserva: number;
+  importe: string;
+  efectivo: string;
+  transferencia: string;
+  tarjeta: string;
+  ausencias: number;
+  cancelaciones: number;
+}
+
+export const consultarPanelBarbero: RequestHandler = async (req, res) => {
+  const { periodo } = filtrosPanel.parse(req.query);
+  // Un solo reloj y una sola instantánea para los límites, el turno y los indicadores.
+  const { rows: [resumen] } = await pool.query<ResumenPanel>(`
+    WITH contexto AS (
+      SELECT id AS barbero_id, statement_timestamp() AS ahora,
+        (statement_timestamp() AT TIME ZONE $2)::date AS hoy
+      FROM barberos WHERE usuario_id = $1 AND activo
+    ), fechas AS (
+      SELECT *,
+        CASE $3
+          WHEN 'semana' THEN date_trunc('week', hoy::timestamp)::date
+          WHEN 'mes' THEN date_trunc('month', hoy::timestamp)::date
+          ELSE hoy
+        END AS desde
+      FROM contexto
+    ), periodo AS (
+      SELECT *, (desde + CASE $3
+        WHEN 'semana' THEN interval '1 week'
+        WHEN 'mes' THEN interval '1 month'
+        ELSE interval '1 day'
+      END)::date AS siguiente
+      FROM fechas
+    ), limites AS (
+      SELECT *, desde::timestamp AT TIME ZONE $2 AS inicio_periodo,
+        siguiente::timestamp AT TIME ZONE $2 AS fin_periodo
+      FROM periodo
+    )
+    SELECT to_char(l.desde, 'YYYY-MM-DD') AS desde,
+      to_char(l.siguiente - 1, 'YYYY-MM-DD') AS hasta, t.turno, a.*, estados.*
+    FROM limites l
+    CROSS JOIN LATERAL (
+      SELECT count(*) FILTER (WHERE a.reserva_id IS NOT NULL)::int AS "conReserva",
+        count(*) FILTER (WHERE a.reserva_id IS NULL)::int AS "sinReserva",
+        coalesce(sum(c.importe), 0.00)::text AS importe,
+        coalesce(sum(c.importe) FILTER (WHERE c.medio_pago = 'efectivo'), 0.00)::text AS efectivo,
+        coalesce(sum(c.importe) FILTER (WHERE c.medio_pago = 'transferencia'), 0.00)::text AS transferencia,
+        coalesce(sum(c.importe) FILTER (WHERE c.medio_pago = 'tarjeta'), 0.00)::text AS tarjeta
+      FROM atenciones a LEFT JOIN cobros c ON c.atencion_id = a.id
+      WHERE a.barbero_id = l.barbero_id AND a.fecha_atencion >= l.inicio_periodo
+        AND a.fecha_atencion < l.fin_periodo
+    ) a
+    CROSS JOIN LATERAL (
+      SELECT count(*) FILTER (WHERE estado = 'ausente')::int AS ausencias,
+        count(*) FILTER (WHERE estado = 'cancelada')::int AS cancelaciones
+      FROM reservas
+      WHERE barbero_id = l.barbero_id AND estado IN ('ausente', 'cancelada')
+        AND inicio >= l.inicio_periodo AND inicio < l.fin_periodo
+    ) estados
+    LEFT JOIN LATERAL (
+      SELECT json_build_object(
+        'id', r.id, 'enCurso', r.inicio <= l.ahora,
+        'fecha', to_char(r.inicio AT TIME ZONE $2, 'YYYY-MM-DD'),
+        'inicio', to_char(r.inicio AT TIME ZONE $2, 'HH24:MI'),
+        'fin', to_char(r.fin AT TIME ZONE $2, 'HH24:MI'),
+        'cliente', c.nombre, 'servicio', s.nombre
+      ) AS turno
+      FROM reservas r JOIN clientes c ON c.id = r.cliente_id
+      JOIN servicios s ON s.id = r.servicio_reservado_id
+      WHERE r.barbero_id = l.barbero_id AND r.estado = 'confirmada' AND r.fin > l.ahora
+      ORDER BY r.inicio, r.id
+      LIMIT 1
+    ) t ON true
+  `, [req.usuario!.id, zonaHoraria, periodo]);
+  if (!resumen) throw new AppError('El barbero ya no está habilitado.', 403);
+
+  const { desde, hasta, turno, conReserva, sinReserva, importe,
+    efectivo, transferencia, tarjeta, ausencias, cancelaciones } = resumen;
+  res.json({
+    desde, hasta, turno,
+    atenciones: { total: conReserva + sinReserva, conReserva, sinReserva },
+    cobros: { total: importe, efectivo, transferencia, tarjeta },
+    ausencias, cancelaciones,
+  });
+};
+
 export const consultarReservaBarbero: RequestHandler = async (req, res) => {
   const id = z.uuid().safeParse(req.params.id);
   const noDisponible = () => new AppError('La reserva ya no está disponible.', 404);
