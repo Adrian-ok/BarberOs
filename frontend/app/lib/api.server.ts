@@ -71,6 +71,11 @@ export interface OpcionesReprogramacion extends OpcionesReserva {
   seleccion: { servicio: string; barbero: string };
 }
 
+export interface ClienteParaReserva { id: string; nombre: string; email: string }
+export interface OpcionesAltaBarbero extends Pick<OpcionesReserva, "servicios" | "dias"> {
+  cliente: ClienteParaReserva;
+}
+
 export interface ComprobanteReserva {
   id: string;
   estado: "confirmada" | "cancelada" | "atendida" | "ausente";
@@ -99,6 +104,8 @@ export type ReservaBarbero = Pick<ComprobanteReserva,
     inicio: string;
     revision: string;
     puede_reprogramar: boolean;
+    puede_cancelar: boolean;
+    puede_marcar_ausencia: boolean;
     cliente_telefono: string;
     cliente_email: string;
   };

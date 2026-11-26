@@ -64,7 +64,7 @@ Pasarelas de pago, verificación bancaria, facturación electrónica y fiscal, m
 | **RF-04** | Mostrar reserva en orden: servicio $\rightarrow$ barbero habilitado $\rightarrow$ fecha $\rightarrow$ hora. |
 | **RF-05** | Permitir reservar para los próximos siete días calendario, incluido el actual, con confirmación automática si hay disponibilidad. |
 | **RF-06** | Permitir cancelación y reprogramación del cliente hasta dos horas antes; excepción administrativa. |
-| **RF-07** | Permitir al barbero reservar para cliente registrado o con nombre y teléfono sin cuenta. |
+| **RF-07** | Permitir al barbero crear reservas en su propia agenda para clientes con cuenta activa, buscándolos por nombre o correo electrónico. |
 | **RF-08** | Registrar atenciones sin turno vinculadas a cliente registrado u ocasional; advertir si hay reservas próximas. |
 | **RF-09** | Cerrar la atención y registrar servicio efectivamente realizado, importe y medio de pago en una operación. |
 | **RF-10** | Permitir marcar inasistencia luego de diez minutos sin liberar automáticamente el horario reservado. |
@@ -109,7 +109,7 @@ Pasarelas de pago, verificación bancaria, facturación electrónica y fiscal, m
 | **RN-12** | El precio de referencia no limita descuentos o recargos en el cobro real. |
 | **RN-13** | Bloquear un período con reservas requiere mostrar las afectadas y confirmar su cancelación. |
 | **RN-14** | Los turnos cancelados se conservan en historial; no se eliminan físicamente. |
-| **RN-15** | Los clientes sin cuenta pueden reservar por intermedio del barbero con nombre y teléfono; correo opcional. |
+| **RN-15** | Si el cliente no tiene cuenta, el barbero solicita al administrador que la cree antes de reservar. |
 | **RN-16** | Los recordatorios se envían 24 horas antes; si se reserva con menos de 24 horas, solo se envía confirmación. |
 
 ---
@@ -134,6 +134,8 @@ Pasarelas de pago, verificación bancaria, facturación electrónica y fiscal, m
 ### 8.1 Flujo de reserva
 Seleccionar servicio $\rightarrow$ seleccionar barbero habilitado $\rightarrow$ elegir fecha (hoy + seis días) $\rightarrow$ elegir hora disponible $\rightarrow$ confirmar $\rightarrow$ guardar reserva $\rightarrow$ programar aviso por correo. Antes de guardar se vuelve a verificar la disponibilidad para prevenir colisiones.
 
+Desde la agenda del barbero: buscar cliente con cuenta activa → elegir servicio propio → elegir fecha y hora libres para ambos → revisar y confirmar. El cliente es titular del turno y el barbero queda registrado como creador.
+
 ### 8.2 Cálculo de disponibilidad
 Para cada fecha, el sistema obtiene los bloques de trabajo del barbero, descuenta bloqueos y períodos ocupados, y propone horas de inicio múltiplos de 15 minutos. Una opción es válida solo si el intervalo completo `[inicio, inicio + duración estimada)` cabe dentro de un bloque laboral y no se superpone con otra reserva confirmada o con un bloqueo. No se utiliza cronómetro.
 
@@ -148,7 +150,7 @@ Para cada fecha, el sistema obtiene los bloques de trabajo del barbero, descuent
 | **Ausente** | Estado terminal; solo tras tolerancia; mantiene ocupado el período reservado. |
 | **Atendido** | Estado terminal; cierre conjunto con atención y cobro. |
 
-*Criterio de diseño: los turnos creados para clientes ocasionales usan los mismos estados. Las atenciones espontáneas pueden registrarse directamente sin reserva previa.*
+*Los turnos creados por el barbero usan los mismos estados que las reservas autogestionadas. Las atenciones espontáneas pueden registrarse directamente sin reserva previa.*
 
 ### 8.4 Bloqueo y cancelación masiva
 El barbero selecciona un período de su agenda; el administrador puede seleccionar cualquier barbero. El sistema calcula reservas confirmadas afectadas, presenta una vista previa y solicita confirmación. En una transacción crea el bloqueo y cancela las reservas afectadas con motivo "Ausencia / cierre". Luego encola los correos pertinentes. Si se cancela la confirmación, no se modifica nada.
@@ -249,7 +251,7 @@ El barbero identifica una reserva o un cliente sin turno; selecciona el servicio
 | :--- | :--- |
 | **Conflictos de agenda** | Intervalos de 15 minutos y verificación del intervalo completo; control transaccional de concurrencia. |
 | **Feriados y ausencias** | Bloqueos manuales, con confirmación y cancelación de reservas afectadas. |
-| **Clientes sin cuenta** | Reserva creada por barbero con nombre y teléfono; email opcional. |
+| **Clientes sin cuenta** | El barbero solicita al administrador el alta de la cuenta por el canal habitual; luego puede crear la reserva. |
 | **Duración real** | No se mide; la duración estimada se usa únicamente para reservar. |
 | **Cambios de servicio** | Conservar servicio reservado y registrar servicio efectivamente realizado. |
 | **Cobros variables** | Guardar importe real; administrador puede corregir con historial. |

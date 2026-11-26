@@ -128,11 +128,23 @@ referencia y estado. Incluye `cliente_telefono` de la ficha y `cliente_email` de
 su cuenta, mostrados como enlaces `tel:` y `mailto:` debajo del nombre del cliente.
 Devuelve `404` para IDs inválidos, turnos ajenos o cancelados.
 La pantalla `/barbero/reservas/:id` conserva fecha/vista de la agenda en la URL.
-En reservas confirmadas permite registrar atención/cobro y reprogramar en modales;
-cancelar y marcar ausencia siguen deshabilitadas. Reprogramar se deshabilita
-cuando el turno ya comenzó.
-El detalle incluye `servicio_reservado_id`, `inicio`, `revision` y las opciones
-`servicios` (original más servicios activos asignados al barbero).
+En reservas confirmadas permite registrar atención/cobro, reprogramar, cancelar y
+marcar ausencia en modales. Reprogramar y cancelar se deshabilitan cuando el turno
+ya comenzó; marcar ausencia se habilita 10 minutos después de su inicio.
+El detalle incluye `servicio_reservado_id`, `inicio`, `revision`, `puede_cancelar`,
+`puede_marcar_ausencia` y las opciones `servicios` (original más servicios activos
+asignados al barbero).
+
+#### Alta por el barbero
+
+- `GET /api/barbero/reservas/clientes?q=...` busca por coincidencia parcial de nombre o correo electrónico (2–254 caracteres), sin distinguir mayúsculas.
+  Devuelve hasta diez clientes activos con `id` de usuario, `nombre`, `email` y el indicador `hayMas`.
+- `GET /api/barbero/reservas/opciones?cliente=ID_USUARIO&servicio=ID_SERVICIO` devuelve el cliente,
+  los servicios activos asignados y los días/horarios disponibles para ambos. `servicio` es opcional.
+- `POST /api/barbero/reservas` recibe `{ cliente, servicio, fecha, hora, precio_referencia, duracion_minutos }`.
+  Solo la sesión determina el barbero. El alta comparte las validaciones y bloqueos de la reserva del cliente;
+  devuelve `201 { id }` o `409` si las condiciones cambiaron. `creado_por` identifica al barbero.
+- Si el cliente no tiene cuenta, el barbero pide al administrador que la cree antes de reservar.
 
 #### Reprogramación por el barbero
 
@@ -157,6 +169,43 @@ El detalle incluye `servicio_reservado_id`, `inicio`, `revision` y las opciones
   modificados, servicio no habilitado o franja ocupada.
 - Tras guardar, el frontend redirige a la agenda de la **nueva fecha** y conserva
   Día/Semana. El límite de dos horas y el flujo del cliente no cambian.
+
+#### Cancelación por el barbero
+
+- `POST /api/barbero/reservas/:id/cancelar`: acepta exclusivamente
+  `{ motivo_cancelacion?: "..." , revision: "..." }`.
+- Solo reservas propias, `confirmada` y antes de su hora de inicio. No aplica el
+  mínimo de dos horas del cliente ni cambia el flujo de cancelación del cliente.
+- El motivo es opcional: se recortan los espacios de los extremos y admite hasta
+  500 caracteres. Si queda vacío se guarda `"Cancelada por el barbero."` para
+  conservar la auditoría junto con `cancelado_por`.
+- Transacción READ COMMITTED: cuenta → cliente → reserva → barbero. La revisión y
+  el inicio se revalidan después de los bloqueos y en la actualización SQL.
+  Se permite cancelar aunque la ficha o el servicio estén inactivos.
+- Libera el horario, conserva la reserva en el historial y no elimina datos.
+  Un segundo envío no reemplaza el motivo ni el actor ya registrados.
+- `200`: `{ id, mensaje }`; `400` por datos inválidos/campos extra, `403` cuenta
+  no habilitada, `404` reserva ajena/inexistente, `409` turno iniciado,
+  estado/revisión modificados.
+- El modal muestra cliente, servicio, fecha y horario; el motivo es opcional. Al
+  confirmar se vuelve a la agenda con fecha/vista originales y un aviso de éxito.
+
+#### Ausencia por el barbero
+
+- `POST /api/barbero/reservas/:id/ausencia`: acepta exclusivamente
+  `{ revision: "..." }`.
+- Solo reservas propias y `confirmada`, desde 10 minutos después de su hora de
+  inicio (reloj del servidor). No tiene tope superior mientras siga confirmada.
+- Transacción READ COMMITTED: cuenta → cliente → reserva → barbero. La revisión y
+  la tolerancia se revalidan después de los bloqueos y en la actualización SQL.
+  Se permite marcar la ausencia aunque la ficha o el servicio estén inactivos.
+- Marca la reserva como `ausente`, un estado terminal. La franja **no** se libera:
+  solo `cancelada` deja disponible el horario.
+- `200`: `{ id, mensaje }`; `400` por datos inválidos/campos extra, `403` cuenta no
+  habilitada, `404` reserva ajena/inexistente, `409` tolerancia no cumplida o
+  estado/revisión modificados.
+- El modal muestra cliente, servicio, fecha y horario. Al confirmar se vuelve a la
+  agenda con fecha/vista originales y un aviso de éxito.
 
 `POST /api/barbero/reservas/:id/atencion` requiere sesión de barbero:
 

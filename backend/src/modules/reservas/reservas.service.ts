@@ -177,11 +177,56 @@ export function crearReserva(datos: CrearReserva, usuario: string) {
   return guardarReserva(datos, usuario);
 }
 
+export async function buscarClientesReserva(busqueda: string) {
+  const resultado = await pool.query(`
+    SELECT u.id, c.nombre, u.email FROM clientes c JOIN usuarios u ON u.id = c.usuario_id
+    WHERE u.activo AND u.rol = 'cliente' AND (c.nombre ILIKE $1 OR u.email ILIKE $1)
+    ORDER BY lower(c.nombre), c.id LIMIT 11
+  `, [`%${busqueda.replace(/[\\%_]/g, '\\$&')}%`]);
+  return { clientes: resultado.rows.slice(0, 10), hayMas: resultado.rows.length > 10 };
+}
+
+export async function opcionesPorBarbero(actor: string, cliente: string, servicio?: string) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const ficha = await client.query(`
+      SELECT u.id, c.nombre, u.email FROM clientes c JOIN usuarios u ON u.id = c.usuario_id
+      WHERE u.id = $1 AND u.activo AND u.rol = 'cliente'
+    `, [cliente]);
+    if (!ficha.rowCount) throw new AppError('El cliente ya no tiene una cuenta activa. Elegí otro cliente.', 409);
+    const barbero = await client.query('SELECT id FROM barberos WHERE usuario_id = $1 AND activo', [actor]);
+    if (!barbero.rowCount) throw new AppError('Tu ficha de barbero ya no está habilitada.', 403);
+    const barberoId = barbero.rows[0].id;
+    const catalogo = await client.query<ServicioReserva>(`
+      SELECT s.id, s.nombre, s.precio_referencia, s.duracion_minutos FROM servicios s
+      JOIN barbero_servicios bs ON bs.servicio_id = s.id
+      WHERE bs.barbero_id = $1 AND s.activo ORDER BY lower(s.nombre), s.id
+    `, [barberoId]);
+    const elegido = catalogo.rows.find(s => s.id === servicio);
+    const ahora = new Date();
+    const dias = elegido ? calcularDias(await jornadasBarbero(client, barberoId), elegido.duracion_minutos,
+      ahora, await ocupacionesReserva(client, barberoId, cliente, ahora)) : [];
+    await client.query('COMMIT');
+    return { cliente: ficha.rows[0], servicios: catalogo.rows, dias };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export function crearPorBarbero(datos: Omit<CrearReserva, 'barbero'> & { cliente: string }, actor: string) {
+  return guardarReserva(datos, datos.cliente, undefined, actor);
+}
+
 export function reprogramarReserva(id: string, datos: ReprogramarReserva, usuario: string) {
   return guardarReserva(datos, usuario, id);
 }
 
-async function guardarReserva(datos: CrearReserva | ReprogramarReserva, usuario: string, id?: string) {
+async function guardarReserva(datos: Omit<CrearReserva, 'barbero'> & { barbero?: string; revision?: string },
+  usuario: string, id?: string, actorBarbero?: string) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -189,7 +234,7 @@ async function guardarReserva(datos: CrearReserva | ReprogramarReserva, usuario:
     const cuenta = await client.query(
       "SELECT id FROM usuarios WHERE id = $1 AND activo AND rol = 'cliente' FOR SHARE", [usuario],
     );
-    if (!cuenta.rowCount) throw new AppError('La cuenta ya no está habilitada para reservar.', 403);
+    if (!cuenta.rowCount) throw new AppError('La cuenta del cliente no está habilitada para reservar.', actorBarbero ? 409 : 403);
     const cliente = await client.query<{ id: string }>(
       'SELECT id FROM clientes WHERE usuario_id = $1 FOR UPDATE', [usuario],
     );
@@ -200,12 +245,13 @@ async function guardarReserva(datos: CrearReserva | ReprogramarReserva, usuario:
       throw new AppError('La reserva cambió desde que la abriste. Revisá sus datos actuales antes de confirmar nuevamente.', 409);
     }
     const cuentaBarbero = await client.query(`
-      SELECT u.id FROM usuarios u JOIN barberos b ON b.usuario_id = u.id
-      WHERE b.id = $1 AND u.activo AND u.rol = 'barbero' FOR SHARE OF u
-    `, [datos.barbero]);
+      SELECT b.id FROM usuarios u JOIN barberos b ON b.usuario_id = u.id
+      WHERE ${actorBarbero ? 'b.usuario_id' : 'b.id'} = $1 AND u.activo AND u.rol = 'barbero' FOR SHARE OF u
+    `, [actorBarbero ?? datos.barbero]);
     if (!cuentaBarbero.rowCount) throw new AppError('El barbero ya no está disponible. Elegí otro.', 409);
+    const barberoId = cuentaBarbero.rows[0].id;
     const barbero = await client.query(
-      'SELECT id FROM barberos WHERE id = $1 AND activo FOR UPDATE', [datos.barbero],
+      'SELECT id FROM barberos WHERE id = $1 AND activo FOR UPDATE', [barberoId],
     );
     if (!barbero.rowCount) throw new AppError('El barbero ya no está disponible. Elegí otro.', 409);
     const catalogo = await client.query<ServicioReserva>(`
@@ -220,20 +266,20 @@ async function guardarReserva(datos: CrearReserva | ReprogramarReserva, usuario:
     }
     const habilitado = await client.query(
       'SELECT 1 FROM barbero_servicios WHERE barbero_id = $1 AND servicio_id = $2',
-      [datos.barbero, datos.servicio],
+      [barberoId, datos.servicio],
     );
     if (!habilitado.rowCount) throw new AppError('El barbero ya no está habilitado para este servicio. Elegí otro.', 409);
     if (servicio.precio_referencia !== datos.precio_referencia || servicio.duracion_minutos !== datos.duracion_minutos) {
       throw new AppError('El precio o la duración cambiaron. Revisá los valores actualizados antes de confirmar.', 409);
     }
     // READ COMMITTED: después de esperar los bloqueos se ven las reservas recién confirmadas.
-    const jornadas = await jornadasBarbero(client, datos.barbero);
+    const jornadas = await jornadasBarbero(client, barberoId);
     const ahora = new Date();
-    const ocupaciones = await ocupacionesReserva(client, datos.barbero, usuario, ahora, id);
+    const ocupaciones = await ocupacionesReserva(client, barberoId, usuario, ahora, id);
     const dias = calcularDias(jornadas, servicio.duracion_minutos, new Date(), ocupaciones);
     const hora = dias.find((d) => d.fecha === datos.fecha)?.horas.find((h) => h.inicio === datos.hora);
     if (!hora) {
-      throw new AppError('Ese horario ya no está disponible para vos o para el barbero. Elegí otro horario.', 409);
+      throw new AppError('Ese horario ya no está disponible. Elegí otro horario.', 409);
     }
     // Revalidar el plazo después de esperar los bloqueos y consultar disponibilidad.
     if (reserva) validarCambioReserva(reserva, 'reprogramar');
@@ -241,14 +287,14 @@ async function guardarReserva(datos: CrearReserva | ReprogramarReserva, usuario:
       UPDATE reservas SET barbero_id = $2, servicio_reservado_id = $3,
         inicio = $4, fin = $5, precio_referencia = $6
       WHERE id = $1 RETURNING id
-    `, [id, datos.barbero, servicio.id, `${datos.fecha}T${hora.inicio}:00-03:00`,
+    `, [id, barberoId, servicio.id, `${datos.fecha}T${hora.inicio}:00-03:00`,
       `${datos.fecha}T${hora.fin}:00-03:00`, servicio.precio_referencia])
       : await client.query<{ id: string }>(`
       INSERT INTO reservas (cliente_id, barbero_id, servicio_reservado_id, inicio, fin, precio_referencia, creado_por)
       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id
-    `, [cliente.rows[0].id, datos.barbero, servicio.id,
+    `, [cliente.rows[0].id, barberoId, servicio.id,
       `${datos.fecha}T${hora.inicio}:00-03:00`, `${datos.fecha}T${hora.fin}:00-03:00`,
-      servicio.precio_referencia, usuario]);
+      servicio.precio_referencia, actorBarbero ?? usuario]);
     await client.query('COMMIT');
     return { id: resultado.rows[0]!.id };
   } catch (error) {

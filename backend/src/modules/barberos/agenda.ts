@@ -23,7 +23,9 @@ export const consultarReservaBarbero: RequestHandler = async (req, res) => {
       to_char(r.fin AT TIME ZONE $3, 'HH24:MI') AS hora_fin,
       (extract(epoch FROM (r.fin - r.inicio)) / 60)::integer AS duracion_minutos,
       r.precio_referencia,
-      (r.estado = 'confirmada' AND r.inicio > clock_timestamp()) AS puede_reprogramar
+      (r.estado = 'confirmada' AND r.inicio > clock_timestamp()) AS puede_reprogramar,
+      (r.estado = 'confirmada' AND r.inicio > clock_timestamp()) AS puede_cancelar,
+      (r.estado = 'confirmada' AND r.inicio + interval '10 minutes' <= clock_timestamp()) AS puede_marcar_ausencia
     FROM reservas r JOIN barberos b ON b.id = r.barbero_id
     JOIN clientes c ON c.id = r.cliente_id JOIN servicios s ON s.id = r.servicio_reservado_id
     JOIN usuarios uc ON uc.id = c.usuario_id

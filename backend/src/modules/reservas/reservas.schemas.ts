@@ -17,6 +17,13 @@ export const crearReservaSchema = z.strictObject({
   duracion_minutos: z.number().int().positive().max(2147483647),
 });
 export type CrearReserva = z.infer<typeof crearReservaSchema>;
+export const crearPorBarberoSchema = crearReservaSchema.omit({ barbero: true }).extend({
+  cliente: z.uuid('Seleccioná un cliente válido.'),
+});
+export const opcionesPorBarberoSchema = crearPorBarberoSchema.pick({ cliente: true, servicio: true }).partial({ servicio: true });
+export const buscarClientesReservaSchema = z.strictObject({
+  q: z.string().trim().min(2, 'Ingresá al menos dos caracteres.').max(254),
+});
 
 export const reprogramarReservaSchema = crearReservaSchema.extend({
   revision: z.string().min(1).max(1000),

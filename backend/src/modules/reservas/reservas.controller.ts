@@ -1,6 +1,12 @@
 import type { RequestHandler } from 'express';
-import { cancelarReservaSchema, crearReservaSchema, filtrosReservasSchema, idReservaSchema, opcionesReservaSchema, reprogramarReservaSchema } from './reservas.schemas.js';
-import { cancelarReserva, crearReserva, detalleReserva, listarReservas, opcionesReserva, reprogramarReserva } from './reservas.service.js';
+import {
+  buscarClientesReservaSchema, cancelarReservaSchema, crearPorBarberoSchema, crearReservaSchema,
+  filtrosReservasSchema, idReservaSchema, opcionesPorBarberoSchema, opcionesReservaSchema, reprogramarReservaSchema,
+} from './reservas.schemas.js';
+import {
+  buscarClientesReserva, cancelarReserva, crearPorBarbero, crearReserva, detalleReserva,
+  listarReservas, opcionesPorBarbero, opcionesReserva, reprogramarReserva,
+} from './reservas.service.js';
 
 export const opciones: RequestHandler = async (req, res) => {
   res.json(await opcionesReserva(opcionesReservaSchema.parse(req.query), req.usuario!.id));
@@ -8,6 +14,19 @@ export const opciones: RequestHandler = async (req, res) => {
 
 export const crear: RequestHandler = async (req, res) => {
   res.status(201).json(await crearReserva(crearReservaSchema.parse(req.body), req.usuario!.id));
+};
+
+export const buscarClientesParaBarbero: RequestHandler = async (req, res) => {
+  res.json(await buscarClientesReserva(buscarClientesReservaSchema.parse(req.query).q));
+};
+
+export const consultarOpcionesPorBarbero: RequestHandler = async (req, res) => {
+  const { cliente, servicio } = opcionesPorBarberoSchema.parse(req.query);
+  res.json(await opcionesPorBarbero(req.usuario!.id, cliente, servicio));
+};
+
+export const crearReservaPorBarbero: RequestHandler = async (req, res) => {
+  res.status(201).json(await crearPorBarbero(crearPorBarberoSchema.parse(req.body), req.usuario!.id));
 };
 
 export const opcionesReprogramacion: RequestHandler = async (req, res) => {
