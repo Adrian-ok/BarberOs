@@ -134,6 +134,19 @@ el lunes. Incluye la jornada semanal y los turnos propios del período con
 cliente, servicio, estado, fecha, inicio y fin. Excluye reservas canceladas.
 No acepta un identificador de barbero ni modifica reservas.
 
+`bloqueos` contiene los intervalos propios que cruzan el período consultado, con
+`id`, `inicio`, `fin` efectivo y `puede_levantar`. Las fechas y horas de bloqueo se
+expresan como `AAAA-MM-DDTHH:mm` de Buenos Aires, con fin exclusivo.
+
+- `POST /api/barbero/bloqueos/vista-previa` recibe `{ inicio, fin }` y devuelve
+  `previa` con el período, las reservas confirmadas afectadas y su `revision`.
+- `POST /api/barbero/bloqueos` recibe `{ inicio, fin, revision }`. Crea el bloqueo
+  y cancela las reservas revisadas con motivo «Ausencia / cierre». Si la lista
+  cambió, devuelve `409` con la nueva `previa`; si el período dejó de ser válido,
+  devuelve el motivo sin aplicar cambios. No se cancelan turnos iniciados.
+- `POST /api/barbero/bloqueos/:id/levantar` libera la parte futura del intervalo
+  sin reactivar reservas. No se modifican los horarios laborales semanales.
+
 `GET /api/barbero/reservas/:id` consulta el detalle de un turno asignado al
 barbero autenticado: cliente, servicio, horario, duración reservada, precio de
 referencia y estado. Incluye `cliente_telefono` de la ficha y `cliente_email` de

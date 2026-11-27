@@ -1,7 +1,7 @@
 # MEMORY.md — BarberOs
 ## Estado actual
 - React Router 8 SSR + Vite + Tailwind; Express 5 + TypeScript + `pg`: auth, administración y reservas.
-- Base local `barber_os`: migraciones 001–007 aplicadas; atenciones y cobros con trazabilidad y restricciones únicas.
+- Base local `barber_os`: migraciones 001–008 aplicadas; `bloqueos_agenda` conserva el período original y cuándo se levantó.
 - `db:migrate` transaccional y repetible; `db:seed` crea cuentas de `.env` sin modificar existentes.
 - Usuarios/servicios: gestión en modales y filtros; Barberos: ficha, servicios habilitados y jornada por día.
 - Menú barbero: Panel, Agenda, Historial y Mi cuenta; logout solo en Mi cuenta.
@@ -25,7 +25,7 @@
 - Reserva: servicio → barbero → fecha/hora → revisión → resultado; selección en URL, dependencias se limpian.
 - `/api/reservas`: opciones, alta, listado y detalle propios. Historial de 10: fecha/hora/estado/«Ver detalle»; confirmadas futuras asc, resto desc.
 - Ventana hoy + 6, Buenos Aires, cada 15 min; intervalo dentro de un tramo real y futuro. Sin domingos ni hoy si está lleno; `hoy` etiqueta la fecha real.
-- Disponibilidad descuenta solapes del barbero Y cliente; `[inicio, fin)` permite turnos consecutivos.
+- Disponibilidad compartida de alta/reprogramación descuenta turnos del cliente/barbero y bloqueos del barbero; `[inicio, fin)` permite turnos consecutivos.
 - Alta READ COMMITTED: cuentas antes de perfiles; bloquea cliente → barbero → servicio y revalida.
 - Precio original y fin se guardan; precio/duración cambiados desde revisión exigen confirmar valores nuevos.
 - Comprobante por ID no consulta disponibilidad; recargar no duplica. Cancelar conserva historial y libera la franja.
@@ -38,7 +38,7 @@
 - Servicio e importe precargados originales; cambiar servicio no cambia importe. ARS 0–9999999999,99 (coma/punto, dos decimales). Motivo trim 1–500 obligatorio si difiere servicio/importe, NULL si no. Original inactivo/desasignado permitido; alternativas activas/asignadas. Guarda servicio real, cobro, medio y actor, marca atendida sin alterar reserva original; vuelve a fecha/vista.
 - Atención sin reserva desde Mi agenda: cliente con cuenta activa u ocasional (nombre y teléfono, sin cuenta). `POST /api/barbero/atenciones` guarda atención/cobro juntos e identifica cada envío. Ahora avisa por confirmadas propias en curso o próximas ≤30 min y revalida el aviso; anteriores admiten hoy + seis días previos en Buenos Aires, sin horas futuras. Fecha efectiva en atención, fecha de carga en cobro.
 ## Verificación y errores a evitar
-- Alta barbero: tipos/build y navegador (búsqueda vacía, confirmación semanal); titular/actor e historial. Dos sesiones: 201/409 y conflicto de cliente con otro barbero.
+- Bloqueos propios: vista previa revisada y cancelación atómica «Ausencia / cierre», nunca turnos iniciados. Ficha serializa altas; FOR UPDATE NOWAIT sobre reservas evita esperas cruzadas. Levantar solo libera el futuro. Verificados permisos, conflictos, límites, historial y agenda a 320px/escritorio.
 - Reprogramar barbero: tipos/build; 43 consultas API + carrera y cruce de inicio durante UPDATE; cliente ≥2h intacto. Navegador: modal, cambio de día, 320px, servicio desactivado antes/después de abrir, conflicto conserva selección y turno. Atención/cobro: 38 consultas y rollback simulado previos.
 - Cancelar barbero: typecheck/build; navegador en 320px y escritorio. Probados motivo vacío y escrito, aviso en agenda, turno liberado, motivo/actor en base, turno iniciado deshabilitado y conflicto de revisión con «Cerrar y revisar reserva». Reserva usada restaurada a confirmada.
 - Ausencia: tipos/build y 16 comprobaciones API (permisos, tolerancia, revisión, duplicados/carrera, persistencia y sin tope). Navegador: modal a 320px, aviso/franja ocupada, conflicto en dos pestañas y revisar estado. Reserva y horario originales restaurados; servidores cerrados.
@@ -47,4 +47,4 @@
 - Panel del barbero: un turno propio en curso o próximo (aunque sea otro día); Hoy/Semana/Mes en Buenos Aires. Origen y cobros por fecha de atención, ausencias/cancelaciones por inicio previsto. Tipos/build, 13 solicitudes API, límites con reloj controlado y navegador a 320px/escritorio.
 - No hay exclusión SQL de solapes: respetar bloqueos. Escapar %, _ y barra inversa en ILIKE y contar/paginar en la misma instantánea. Validar redirectTo normalizado, sin `.data`/`_routes`. API en `backend/README.md`.
 ## Pendiente
-- Excepción admin al plazo, bloqueos, reservas por admin, corrección de cobros, ingresos de administración y correo. Sin recuperación/verificación de email, cambio de clave autogestionado ni refresh token; JWT vigente hasta expirar o desactivar la cuenta.
+- Administración: excepción al plazo, bloqueos de agendas ajenas, reservas, corrección de cobros e ingresos. Pendientes correo, recuperación/verificación de email, cambio de clave autogestionado y refresh token.

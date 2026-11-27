@@ -150,8 +150,9 @@ export const consultarAgenda: RequestHandler = async (req, res) => {
   const desde = inicio.toISOString().slice(0, 10);
   const dias = vista === 'dia' ? 1 : 7;
   const usuario = req.usuario!.id;
-  const [turnos, jornada] = await Promise.all([
-    pool.query(`
+  // Turnos y bloqueos deben corresponder a la misma instantánea de la agenda.
+  const { rows: [agenda] } = await pool.query(`
+    WITH turnos AS (
       SELECT r.id, c.nombre AS cliente, s.nombre AS servicio, r.estado,
         to_char(r.inicio AT TIME ZONE $4, 'YYYY-MM-DD') AS fecha,
         to_char(r.inicio AT TIME ZONE $4, 'HH24:MI') AS inicio,
@@ -161,15 +162,23 @@ export const consultarAgenda: RequestHandler = async (req, res) => {
       WHERE b.usuario_id = $1 AND r.estado <> 'cancelada'
         AND r.inicio >= ($2::date::timestamp AT TIME ZONE $4)
         AND r.inicio < (($2::date + $3::integer)::timestamp AT TIME ZONE $4)
-      ORDER BY r.inicio, r.id
-    `, [usuario, desde, dias, zonaHoraria]),
-    pool.query(`
+    ), jornada AS (
       SELECT h.dia_semana, to_char(h.hora_inicio, 'HH24:MI') AS inicio,
         to_char(h.hora_fin, 'HH24:MI') AS fin
       FROM horarios_laborales h JOIN barberos b ON b.id = h.barbero_id
-      WHERE b.usuario_id = $1 ORDER BY h.dia_semana, h.hora_inicio
-    `, [usuario]),
-  ]);
-  res.json({ fecha: seleccion, desde, dias, vista, hoy, zonaHoraria,
-    turnos: turnos.rows, jornada: jornada.rows });
+      WHERE b.usuario_id = $1
+    ), bloqueos AS (
+      SELECT bl.id, to_char(bl.inicio AT TIME ZONE $4, 'YYYY-MM-DD"T"HH24:MI') AS inicio,
+        to_char(least(bl.fin, bl.levantado_en) AT TIME ZONE $4, 'YYYY-MM-DD"T"HH24:MI') AS fin,
+        (bl.levantado_en IS NULL AND bl.fin > statement_timestamp()) AS puede_levantar
+      FROM bloqueos_agenda bl JOIN barberos b ON b.id = bl.barbero_id
+      WHERE b.usuario_id = $1 AND least(bl.fin, bl.levantado_en) > bl.inicio
+        AND least(bl.fin, bl.levantado_en) > ($2::date::timestamp AT TIME ZONE $4)
+        AND bl.inicio < (($2::date + $3::integer)::timestamp AT TIME ZONE $4)
+    )
+    SELECT coalesce((SELECT json_agg(t ORDER BY fecha, inicio, id) FROM turnos t), '[]') AS turnos,
+      coalesce((SELECT json_agg(j ORDER BY dia_semana, inicio) FROM jornada j), '[]') AS jornada,
+      coalesce((SELECT json_agg(b ORDER BY inicio, id) FROM bloqueos b), '[]') AS bloqueos
+  `, [usuario, desde, dias, zonaHoraria]);
+  res.json({ fecha: seleccion, desde, dias, vista, hoy, zonaHoraria, ...agenda });
 };

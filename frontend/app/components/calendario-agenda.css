@@ -23,6 +23,11 @@
 .agenda-atendida { --marca: #12844d; --fondo: #e4f4ec; --texto: #155637; }
 .agenda-ausente { --marca: #b47510; --fondo: #fff2d2; --texto: #714b0c; }
 .agenda-fuera { --marca: #737373; }
+.agenda-bloqueada { --marca: #716680; --fondo: #f3eff6; --texto: #51425d; }
+.dark .agenda-bloqueada { --fondo: #302a38; --texto: #e7dced; }
+.agenda-bloque.agenda-bloqueada {
+  background-image: repeating-linear-gradient(135deg, transparent 0 8px, #87719822 8px 10px);
+}
 .dark .agenda-confirmada { --fondo: #1e304a; --texto: #c6dfff; }
 .dark .agenda-atendida { --fondo: #1c3529; --texto: #b7ebca; }
 .dark .agenda-ausente { --fondo: #3a301d; --texto: #ffe1a1; }

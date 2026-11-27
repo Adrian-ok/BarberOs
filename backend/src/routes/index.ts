@@ -11,6 +11,7 @@ import { autenticar, autorizarRoles } from '../middlewares/auth.js';
 import { opcionesAtencionSinReserva, registrarAtencion, registrarAtencionSinReserva } from '../modules/barberos/atenciones.js';
 import { opcionesReprogramacionBarbero, reprogramarReservaBarbero } from '../modules/barberos/reprogramacion.js';
 import { cancelarReservaBarbero } from '../modules/barberos/cancelacion.js';
+import { crearBloqueo, levantarBloqueo, previsualizarBloqueo } from '../modules/barberos/bloqueos.js';
 import { marcarAusenciaReservaBarbero } from '../modules/barberos/ausencia.js';
 import { detalleHistorialAtencion, exportarHistorialAtenciones, listarHistorialAtenciones } from '../modules/barberos/historial.js';
 
@@ -28,6 +29,9 @@ apiRouter.use('/barbero', (_req, res, next) => {
 }, autenticar, autorizarRoles('barbero'));
 apiRouter.get('/barbero/panel', consultarPanelBarbero);
 apiRouter.get('/barbero/agenda', consultarAgenda);
+apiRouter.post('/barbero/bloqueos/vista-previa', previsualizarBloqueo);
+apiRouter.post('/barbero/bloqueos', crearBloqueo);
+apiRouter.post('/barbero/bloqueos/:id/levantar', levantarBloqueo);
 apiRouter.get('/barbero/historial', listarHistorialAtenciones);
 apiRouter.get('/barbero/historial/exportar', exportarHistorialAtenciones);
 apiRouter.get('/barbero/historial/:id', detalleHistorialAtencion);

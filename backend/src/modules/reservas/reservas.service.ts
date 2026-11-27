@@ -109,6 +109,10 @@ export async function ocupacionesReserva(client: PoolClient, barbero: string, us
       AND (r.barbero_id = $1 OR r.cliente_id = (SELECT id FROM clientes WHERE usuario_id = $2))
       AND r.fin > $3::timestamptz AND r.inicio < $3::timestamptz + interval '8 days'
       AND ($4::uuid IS NULL OR r.id <> $4)
+    UNION ALL
+    SELECT inicio, fin FROM bloqueos_agenda
+    WHERE barbero_id = $1 AND levantado_en IS NULL
+      AND fin > $3::timestamptz AND inicio < $3::timestamptz + interval '8 days'
   `, [barbero, usuario, ahora, excluir ?? null]);
   return resultado.rows;
 }

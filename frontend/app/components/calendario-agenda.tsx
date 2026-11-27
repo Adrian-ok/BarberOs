@@ -9,7 +9,7 @@ import "./calendario-agenda.css";
 
 const localizer = luxonLocalizer(DateTime, { firstDayOfWeek: 1 });
 const etiquetas = { confirmada: "Confirmada", atendida: "Atendida", ausente: "Ausente",
-  libre: "Sin reserva", fuera: "Fuera de jornada" };
+  libre: "Sin reserva", fuera: "Fuera de jornada", bloqueada: "Bloqueada" };
 type Turno = AgendaBarbero["turnos"][number];
 interface Bloque {
   start: Date; end: Date; tipo: keyof typeof etiquetas; horario: string; turno?: Turno;
@@ -22,6 +22,12 @@ function bloquesAgenda(agenda: AgendaBarbero) {
     const fecha = dia.toISODate();
     const jornada = agenda.jornada.filter((j) => j.dia_semana === dia.weekday);
     const turnos = agenda.turnos.filter((t) => t.fecha === fecha);
+    const bloqueos = agenda.bloqueos
+      .filter(b => b.inicio < `${fecha}T20:00` && b.fin > `${fecha}T08:00`)
+      .map(b => ({
+        inicio: b.inicio > `${fecha}T08:00` ? b.inicio.slice(11) : "08:00",
+        fin: b.fin < `${fecha}T20:00` ? b.fin.slice(11) : "20:00",
+      }));
     function agregar(inicio: string, fin: string, tipo: Bloque["tipo"], turno?: Turno) {
       // La API ya devuelve horas de pared de Buenos Aires. La grilla usa ese mismo reloj.
       bloques.push({ start: new Date(`${fecha}T${inicio}`), end: new Date(`${fecha}T${fin}`),
@@ -29,11 +35,13 @@ function bloquesAgenda(agenda: AgendaBarbero) {
     }
     for (const turno of turnos) agregar(turno.inicio, turno.fin, turno.estado, turno);
     // Un turno conserva su lugar aunque luego se edite la jornada semanal.
-    const cortes = [...new Set(["08:00", "20:00", ...[...jornada, ...turnos].flatMap((t) => [t.inicio, t.fin])])].sort();
+    const cortes = [...new Set(["08:00", "20:00", ...[...jornada, ...turnos, ...bloqueos].flatMap((t) => [t.inicio, t.fin])])].sort();
     for (let k = 1; k < cortes.length; k++) {
       const inicio = cortes[k - 1], fin = cortes[k];
       if (turnos.some((t) => t.inicio <= inicio && inicio < t.fin)) continue;
-      agregar(inicio, fin, jornada.some((j) => j.inicio <= inicio && inicio < j.fin) ? "libre" : "fuera");
+      const bloqueada = bloqueos.some(b => b.inicio <= inicio && inicio < b.fin);
+      const laboral = jornada.some(j => j.inicio <= inicio && inicio < j.fin);
+      agregar(inicio, fin, bloqueada ? "bloqueada" : laboral ? "libre" : "fuera");
     }
   }
   return bloques;
@@ -90,7 +98,7 @@ export function CalendarioAgenda({ agenda }: { agenda: AgendaBarbero }) {
         getDrilldownView={() => null} formats={{ timeGutterFormat: "HH:mm", dayFormat: "ccc d" }} />
     </div>
     <ul aria-label="Estados de la agenda" className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-      {(["confirmada", "atendida", "ausente", "fuera"] as const).map((tipo) =>
+      {(["confirmada", "atendida", "ausente", "bloqueada", "fuera"] as const).map((tipo) =>
         <li key={tipo}><span aria-hidden="true" className={`agenda-punto agenda-${tipo}`} />{etiquetas[tipo]}</li>)}
     </ul>
   </>;

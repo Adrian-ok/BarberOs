@@ -143,6 +143,14 @@ export interface AgendaBarbero {
     estado: Exclude<ComprobanteReserva["estado"], "cancelada">;
   }[];
   jornada: { dia_semana: number; inicio: string; fin: string }[];
+  bloqueos: { id: string; inicio: string; fin: string; puede_levantar: boolean }[];
+}
+
+export interface PreviaBloqueo {
+  inicio: string;
+  fin: string;
+  revision: string;
+  reservas: { id: string; inicio: string; fin: string; cliente: string; servicio: string }[];
 }
 
 export interface PanelBarbero {

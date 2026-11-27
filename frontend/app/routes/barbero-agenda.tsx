@@ -5,6 +5,7 @@ import type { Route } from "./+types/barbero-agenda";
 import {
   api, errorApi, type AgendaBarbero, type AvisoReservasAtencion, type ClienteParaReserva,
   type OpcionesAltaBarbero, type OpcionesAtencionSinReserva,
+  type PreviaBloqueo,
 } from "../lib/api.server";
 import { requerirRol } from "../lib/sesion.server";
 import { PaginaBarbero } from "../components/pagina-barbero";
@@ -12,10 +13,16 @@ import { CalendarioAgenda } from "../components/calendario-agenda";
 import { fechaReserva, precioReserva, ResumenReserva } from "../components/flujo-reserva";
 import { botonPrincipal, enlaceAuth } from "../components/pagina-auth";
 import { FormularioAtencionSinReserva } from "../components/formulario-atencion";
+import { BloqueosDelPeriodo, FormularioBloqueo } from "../components/formulario-bloqueo";
 
 const tituloAtencion = "Registrar atención sin reserva";
+interface RespuestaAgenda {
+  error?: Awaited<ReturnType<typeof errorApi>>;
+  aviso?: AvisoReservasAtencion;
+  previa?: PreviaBloqueo;
+}
 export function meta({ loaderData }: Route.MetaArgs) {
-  const titulo = loaderData?.modo === "atencion" ? tituloAtencion : loaderData?.modo === "alta" ? "Crear reserva" : "Mi agenda";
+  const titulo = loaderData?.modo === "bloqueo" ? "Bloquear agenda" : loaderData?.modo === "atencion" ? tituloAtencion : loaderData?.modo === "alta" ? "Crear reserva" : "Mi agenda";
   return [{ title: `${titulo} — BarberOs` }];
 }
 export const headers: Route.HeadersFunction = () => ({ "Cache-Control": "no-store" });
@@ -73,6 +80,15 @@ async function cargarAlta(request: Request, params: URLSearchParams) {
 export async function loader({ request }: Route.LoaderArgs) {
   await requerirRol(request, "barbero");
   const filtros = new URL(request.url).searchParams;
+  if (filtros.get("bloqueo") === "nuevo") {
+    const volver = filtrosAgenda(filtros);
+    const ahora = DateTime.now().setZone("America/Argentina/Buenos_Aires");
+    const fecha = volver.get("fecha") ?? ahora.toISODate()!;
+    const apertura = DateTime.fromISO(`${fecha}T08:00`, { zone: ahora.zone });
+    const inicio = apertura > ahora ? apertura : ahora.plus({ minutes: 1 }).startOf("minute");
+    return { modo: "bloqueo" as const, volver: `/barbero/agenda?${volver}`,
+      inicio: inicio.toFormat("yyyy-MM-dd'T'HH:mm"), fin: inicio.plus({ hours: 1 }).toFormat("yyyy-MM-dd'T'HH:mm") };
+  }
   if (filtros.get("atencion") === "1") return cargarAtencion(request, filtros);
   if (filtros.get("nueva") === "1") return cargarAlta(request, filtros);
   const creada = filtros.get("creada") === "1";
@@ -80,6 +96,9 @@ export async function loader({ request }: Route.LoaderArgs) {
   const ausente = filtros.get("ausente") === "1";
   const atencionCargada = filtros.get("atencionCargada") === "1";
   const consulta = new URLSearchParams(filtros);
+  const avisoBloqueo = consulta.get("bloqueo") === "creado" ? "Se bloqueó el período elegido."
+    : consulta.get("bloqueo") === "levantado" ? "Se levantó el bloqueo. Las reservas canceladas no se reactivaron." : "";
+  consulta.delete("bloqueo");
   consulta.delete("creada");
   consulta.delete("cancelada");
   consulta.delete("ausente");
@@ -98,7 +117,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     if (atencionCargada) destino.searchParams.set("atencionCargada", "1");
     throw replace(destino.pathname + destino.search, { headers });
   }
-  return data({ modo: "agenda" as const, agenda, error: null, creada, cancelada, ausente, atencionCargada }, { headers });
+  return data({ modo: "agenda" as const, agenda, error: null, creada, cancelada, ausente, atencionCargada, avisoBloqueo }, { headers });
 }
 
 async function guardarAtencion(request: Request, params: URLSearchParams, form: FormData) {
@@ -117,7 +136,7 @@ async function guardarAtencion(request: Request, params: URLSearchParams, form: 
   if (!response.ok) {
     const conflicto: { aviso?: AvisoReservasAtencion } | null = response.status === 409
       ? await response.clone().json().catch(() => null) : null;
-    return data({ error: await errorApi(response), aviso: conflicto?.aviso }, { status: response.status });
+    return data<RespuestaAgenda>({ error: await errorApi(response), aviso: conflicto?.aviso }, { status: response.status });
   }
   const volver = filtrosAgenda(params);
   volver.set("atencionCargada", "1");
@@ -131,6 +150,21 @@ export async function action({ request }: Route.ActionArgs) {
   const form = await request.formData();
   if (params.get("atencion") === "1") return guardarAtencion(request, params, form);
   const campo = (k: string) => String(form.get(k) ?? "");
+  const operacion = campo("operacion");
+  if (operacion === "levantar") {
+    const response = await api(request, `/barbero/bloqueos/${encodeURIComponent(campo("id"))}/levantar`, {});
+    if (!response.ok) return data<RespuestaAgenda>({ error: await errorApi(response) }, { status: response.status });
+    return redirect(`/barbero/agenda?${filtrosAgenda(params)}&bloqueo=levantado`, 303);
+  }
+  if (operacion === "previsualizar" || operacion === "bloquear") {
+    const confirmar = operacion === "bloquear";
+    const inicio = campo("inicio"), fin = campo("fin");
+    const response = await api(request, confirmar ? "/barbero/bloqueos" : "/barbero/bloqueos/vista-previa",
+      { inicio, fin, ...(confirmar ? { revision: campo("revision") } : {}) });
+    if (confirmar && response.ok) return redirect(`${url(inicio.slice(0, 10), vista)}&bloqueo=creado`, 303);
+    const previa = (await response.clone().json().catch(() => null))?.previa as PreviaBloqueo | undefined;
+    return data<RespuestaAgenda>({ previa, error: response.ok ? undefined : await errorApi(response) }, { status: response.status });
+  }
   const cliente = campo("cliente"), servicio = campo("servicio"), fecha = campo("fecha");
   const response = await api(request, "/barbero/reservas", {
     cliente, servicio, fecha, hora: campo("hora"),
@@ -152,6 +186,7 @@ function Contenido({ agenda }: { agenda: AgendaBarbero }) {
   const { turnos, vista } = agenda;
   return <>
     <div className="mb-4 grid gap-2 sm:flex sm:justify-end">
+      <Link className={boton} to={`${url(agenda.fecha, vista)}&bloqueo=nuevo`}>Bloquear agenda</Link>
       <Link className={`${boton} min-h-11 text-center hover:bg-neutral-100 dark:hover:bg-white/10`}
         to={`${url(agenda.fecha, vista)}&atencion=1`}>{tituloAtencion}</Link>
       <Link className={botonPrincipal + " sm:!w-auto"} to={urlAlta(agenda.fecha, vista)}>Crear reserva</Link>
@@ -179,11 +214,16 @@ function Contenido({ agenda }: { agenda: AgendaBarbero }) {
         </Link>)}
       </div>
     </nav>
+    <BloqueosDelPeriodo bloqueos={agenda.bloqueos} />
     <CalendarioAgenda agenda={agenda} />
   </>;
 }
 
 export default function Agenda({ loaderData }: Route.ComponentProps) {
+  if (loaderData.modo === "bloqueo") return <PaginaBarbero titulo="Bloquear agenda"
+    descripcion="Elegí el período en el que no vas a recibir reservas.">
+    <FormularioBloqueo {...loaderData} />
+  </PaginaBarbero>;
   if (loaderData.modo === "alta") return <AltaReserva datos={loaderData} />;
   if (loaderData.modo === "atencion") return <PaginaBarbero titulo={tituloAtencion}
     descripcion="Cargá un servicio ya realizado y el importe que cobraste.">
@@ -195,6 +235,7 @@ export default function Agenda({ loaderData }: Route.ComponentProps) {
     </div>
   </PaginaBarbero>;
   return <PaginaBarbero titulo="Mi agenda">
+    {"avisoBloqueo" in loaderData && loaderData.avisoBloqueo ? <p role="status" className="mb-4 rounded-xl bg-blue-50 p-4 text-sm dark:bg-blue-950/30">{loaderData.avisoBloqueo}</p> : null}
     {loaderData.creada ? <p role="status" className="mb-4 rounded-xl bg-blue-50 p-4 text-sm dark:bg-blue-950/30">La reserva quedó confirmada.</p> : null}
     {loaderData.atencionCargada ? <p role="status" className="mb-4 rounded-xl bg-blue-50 p-4 text-sm dark:bg-blue-950/30">Atención y cobro registrados.</p> : null}
     {loaderData.cancelada ? <p role="status" className="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 dark:border-blue-400/25 dark:bg-blue-950/30 dark:text-blue-200">
