@@ -19,6 +19,10 @@ export default [
   route("admin/agenda", "routes/admin-agenda.tsx"),
   route("admin/agenda/:barberoId/operaciones", "routes/barbero-agenda.tsx", { id: "admin-agenda-operaciones" }),
   route("admin/agenda/:barberoId/reservas/:id", "routes/admin-reserva-detalle.tsx"),
+  route("admin/historial", "routes/admin-historial.tsx", [
+    route(":barberoId/:id?", "routes/barbero-historial.tsx", { id: "admin-historial-barbero" }),
+  ]),
+  route("admin/historial/:barberoId/exportar", "routes/barbero-historial-exportar.ts", { id: "admin-historial-exportar" }),
   route("admin/usuarios", "routes/admin-usuarios.tsx"),
   route("admin/servicios", "routes/admin-servicios.tsx"),
   route("admin/barberos", "routes/admin-barberos.tsx"),

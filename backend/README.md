@@ -308,6 +308,17 @@ asignados al barbero).
 - Las tres rutas requieren sesión de barbero y consultan sus atenciones
   registradas, con o sin reserva.
 
+#### Historial de atenciones en administración
+
+- `GET /api/barberos/opciones-historial`: lista de `{ id, nombre, activo }`,
+  incluidos los barberos inactivos. La agenda mantiene su propio selector de activos.
+- `GET /api/barberos/:barberoId/historial`, `.../historial/:id` y
+  `.../historial/exportar`: requieren sesión de administrador. Usan los mismos
+  filtros, orden y paginación que el historial personal, para un solo barbero.
+  El detalle devuelve `404` si la atención no le pertenece.
+- La exportación identifica al barbero en el nombre del archivo y en una columna.
+  Incluye todas las coincidencias; sin resultados conserva solo los encabezados.
+
 ### Administración de usuarios
 
 Todas las rutas requieren sesión de administrador y devuelven `Cache-Control: no-store`.

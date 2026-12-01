@@ -41,6 +41,15 @@ export async function opcionesAgenda() {
   return rows;
 }
 
+export async function opcionesHistorial() {
+  const { rows } = await pool.query<Pick<Barbero, 'id' | 'nombre' | 'activo'>>(`
+    SELECT b.id, b.nombre, (b.activo AND u.activo) AS activo
+    FROM barberos b JOIN usuarios u ON u.id = b.usuario_id
+    WHERE u.rol = 'barbero' ORDER BY lower(b.nombre), b.id
+  `);
+  return rows;
+}
+
 // El actor siempre es el de la sesión. El barbero del turno solo se elige en rutas administrativas.
 export async function barberoDeAgenda(req: Request, db: Pick<PoolClient, 'query'> = pool, escritura = false) {
   const actor = req.usuario!;

@@ -199,6 +199,14 @@ export function filtrosHistorialAtenciones(params: URLSearchParams) {
   };
 }
 
+export function apiHistorial(barberoId?: string) {
+  if (barberoId === undefined) return "/barbero/historial";
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(barberoId)) {
+    throw new Response("El barbero no está disponible.", { status: 404 });
+  }
+  return `/barberos/${barberoId}/historial`;
+}
+
 export async function api(request: Request, ruta: string, body?: unknown, signal = AbortSignal.timeout(10_000)): Promise<Response> {
   const headers = new Headers();
   const cookie = request.headers.get("Cookie");
