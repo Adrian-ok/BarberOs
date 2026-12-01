@@ -22,7 +22,7 @@ export function FormularioBloqueo({ volver, inicio, fin }: { volver: string; ini
     <ErrorFormulario mensaje={fetcher.data?.error?.message} />
     {previa ? <section className="space-y-4">
       <h2 className="text-xl font-semibold">Revisá el bloqueo</h2>
-      <p>Del {momento(previa.inicio)} al {momento(previa.fin)} (Buenos Aires).</p>
+      <p>Del {momento(previa.inicio)} al {momento(previa.fin)}.</p>
       {cantidad ? <>
         <p><strong>{cantidad === 1 ? "Se cancelará 1 reserva" : `Se cancelarán ${cantidad} reservas`}</strong> con el motivo «Ausencia / cierre».</p>
         <ul className="divide-y divide-neutral-200 border-y border-neutral-200 dark:divide-white/15 dark:border-white/15">
@@ -42,7 +42,7 @@ export function FormularioBloqueo({ volver, inicio, fin }: { volver: string; ini
         </button>
       </fetcher.Form>
     </section> : <fetcher.Form method="post" className="space-y-4">
-      <p className="text-sm">Ingresá las fechas y horas de Buenos Aires.</p>
+      <p className="text-sm">Ingresá las fechas y horas.</p>
       <Campo label="Desde" type="datetime-local" name="inicio" required value={desde} disabled={pendiente}
         onChange={e => setDesde(e.target.value)} />
       <Campo label="Hasta" type="datetime-local" name="fin" required min={desde} value={hasta} disabled={pendiente}

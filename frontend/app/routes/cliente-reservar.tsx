@@ -199,7 +199,7 @@ function Paso({ paso, seleccion, opciones, cliente, contexto, actual }: {
   if (paso === "horario") return <>
     {resumenPrevio}
     <p className="mb-6 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
-      Horarios de Buenos Aires, según la jornada del barbero y los turnos disponibles para ambos.
+      Horarios, según la jornada del barbero y los turnos disponibles para ambos.
     </p>
     <Form method="get">
       <CamposReprogramacion contexto={contexto} />
@@ -244,7 +244,7 @@ function Paso({ paso, seleccion, opciones, cliente, contexto, actual }: {
     { etiqueta: "Duración estimada", valor: `${servicio!.duracion_minutos} minutos` },
     { etiqueta: "Barbero", valor: barbero!.nombre, editar: enlace("barbero", seleccion) },
     { etiqueta: "Fecha", valor: fechaReserva(seleccion.fecha), editar: enlace("horario", seleccion) },
-    { etiqueta: "Horario", valor: `${hora!.inicio} a ${hora!.fin} · Buenos Aires`, editar: enlace("horario", seleccion) },
+    { etiqueta: "Horario", valor: `${hora!.inicio} a ${hora!.fin}`, editar: enlace("horario", seleccion) },
     { etiqueta: "Precio de referencia", valor: precioReserva(servicio!.precio_referencia) },
     { etiqueta: "Cliente", valor: cliente },
   ];
@@ -287,7 +287,7 @@ function Comprobante({ reserva }: { reserva: ComprobanteReserva }) {
       { etiqueta: "Duración estimada", valor: `${reserva.duracion_minutos} minutos` },
       { etiqueta: "Barbero", valor: reserva.barbero },
       { etiqueta: "Fecha", valor: fechaReserva(reserva.fecha) },
-      { etiqueta: "Horario", valor: `${reserva.hora_inicio} a ${reserva.hora_fin} · Buenos Aires` },
+      { etiqueta: "Horario", valor: `${reserva.hora_inicio} a ${reserva.hora_fin}` },
       { etiqueta: "Precio de referencia al reservar", valor: precioReserva(reserva.precio_referencia) },
       { etiqueta: "Cliente", valor: reserva.cliente },
     ]} />

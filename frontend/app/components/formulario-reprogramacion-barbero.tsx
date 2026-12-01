@@ -55,7 +55,7 @@ export function FormularioReprogramacionBarbero({ id, onCerrar, onRevisar }: {
         <p className="mt-1">{fechaReserva(datos.reserva.fecha, true)} · {datos.reserva.hora_inicio}–{datos.reserva.hora_fin}</p>
       </div>
       <p className="mt-4 text-sm text-neutral-600 dark:text-neutral-400">
-        Se conservan el barbero, el servicio, la duración y el precio. Horarios de Buenos Aires.
+        Se conservan el barbero, el servicio, la duración y el precio.
       </p>
       {!datos.dias.some((dia) => dia.horas.length) ? <p role="status" className="mt-5 text-sm">
         No hay horarios disponibles en los próximos siete días. Se conserva el turno original.

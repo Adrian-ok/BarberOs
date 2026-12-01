@@ -92,13 +92,17 @@ export default function DetalleReservaBarbero({ loaderData }: Route.ComponentPro
       <div className="mt-6">
         <ResumenReserva filas={[
           { etiqueta: "Cliente", valor: reserva.cliente },
-          { etiqueta: "Teléfono", valor: <a href={`tel:${reserva.cliente_telefono.replace(/[^\d+]/g, "")}`}
-            className="text-blue-700 underline underline-offset-4 dark:text-blue-400">{reserva.cliente_telefono}</a> },
-          { etiqueta: "Correo electrónico", valor: <a href={`mailto:${reserva.cliente_email}`}
-            className="text-blue-700 underline underline-offset-4 dark:text-blue-400">{reserva.cliente_email}</a> },
+          {
+            etiqueta: "Teléfono", valor: <a href={`tel:${reserva.cliente_telefono.replace(/[^\d+]/g, "")}`}
+              className="text-blue-700 underline underline-offset-4 dark:text-blue-400">{reserva.cliente_telefono}</a>
+          },
+          {
+            etiqueta: "Correo electrónico", valor: <a href={`mailto:${reserva.cliente_email}`}
+              className="text-blue-700 underline underline-offset-4 dark:text-blue-400">{reserva.cliente_email}</a>
+          },
           { etiqueta: "Servicio", valor: reserva.servicio },
           { etiqueta: "Fecha", valor: fechaReserva(reserva.fecha) },
-          { etiqueta: "Horario", valor: `${reserva.hora_inicio} a ${reserva.hora_fin} · Buenos Aires` },
+          { etiqueta: "Horario", valor: `${reserva.hora_inicio} a ${reserva.hora_fin}` },
           { etiqueta: "Duración estimada", valor: `${reserva.duracion_minutos} minutos` },
           { etiqueta: "Precio de referencia al reservar", valor: precioReserva(reserva.precio_referencia) },
           { etiqueta: "Barbero", valor: reserva.barbero },
@@ -168,7 +172,7 @@ function ConfirmarCancelacion({ reserva, onCerrar, onRevisar }: {
       { etiqueta: "Cliente", valor: reserva.cliente },
       { etiqueta: "Servicio", valor: reserva.servicio },
       { etiqueta: "Fecha", valor: fechaReserva(reserva.fecha) },
-      { etiqueta: "Horario", valor: `${reserva.hora_inicio} a ${reserva.hora_fin} · Buenos Aires` },
+      { etiqueta: "Horario", valor: `${reserva.hora_inicio} a ${reserva.hora_fin}` },
     ]} />
     <fetcher.Form method="post" action={`/barbero/reservas/${reserva.id}${search}`} className="mt-6 space-y-5">
       <input type="hidden" name="accion" value="cancelar" />
@@ -220,7 +224,7 @@ function ConfirmarAusencia({ reserva, onCerrar, onRevisar }: {
       { etiqueta: "Cliente", valor: reserva.cliente },
       { etiqueta: "Servicio", valor: reserva.servicio },
       { etiqueta: "Fecha", valor: fechaReserva(reserva.fecha) },
-      { etiqueta: "Horario", valor: `${reserva.hora_inicio} a ${reserva.hora_fin} · Buenos Aires` },
+      { etiqueta: "Horario", valor: `${reserva.hora_inicio} a ${reserva.hora_fin}` },
     ]} />
     <fetcher.Form method="post" action={`/barbero/reservas/${reserva.id}${search}`} className="mt-6 space-y-5">
       <input type="hidden" name="accion" value="ausencia" />

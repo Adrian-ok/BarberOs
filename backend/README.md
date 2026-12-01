@@ -117,8 +117,7 @@ El cambio administrativo de contraseña tampoco revoca sesiones existentes.
 ### Panel del barbero
 
 `GET /api/barbero/panel?periodo=hoy|semana|mes` requiere sesión de barbero.
-Por defecto consulta hoy; la semana va de lunes a domingo y el mes es el actual
-en Buenos Aires. Devuelve `desde` y `hasta` inclusivos, `atenciones` (total, con
+Por defecto consulta hoy; la semana va de lunes a domingo y el mes es el actual. Devuelve `desde` y `hasta` inclusivos, `atenciones` (total, con
 reserva y sin reserva), `cobros` (total y por medio de pago, como importes
 decimales en ARS), `ausencias` y `cancelaciones`. Los cobros siguen la fecha de
 atención; los estados de las reservas siguen el inicio programado.
@@ -129,14 +128,14 @@ queda fuera del período elegido. Es `null` si no hay ninguna.
 ### Agenda del barbero
 
 `GET /api/barbero/agenda?fecha=AAAA-MM-DD&vista=dia|semana` requiere sesión de
-barbero. Por defecto devuelve el día actual en Buenos Aires; la semana empieza
+barbero. Por defecto devuelve el día actual; la semana empieza
 el lunes. Incluye la jornada semanal y los turnos propios del período con
 cliente, servicio, estado, fecha, inicio y fin. Excluye reservas canceladas.
 No acepta un identificador de barbero ni modifica reservas.
 
 `bloqueos` contiene los intervalos propios que cruzan el período consultado, con
 `id`, `inicio`, `fin` efectivo y `puede_levantar`. Las fechas y horas de bloqueo se
-expresan como `AAAA-MM-DDTHH:mm` de Buenos Aires, con fin exclusivo.
+expresan como `AAAA-MM-DDTHH:mm`, con fin exclusivo.
 
 - `POST /api/barbero/bloqueos/vista-previa` recibe `{ inicio, fin }` y devuelve
   `previa` con el período, las reservas confirmadas afectadas y su `revision`.
@@ -182,7 +181,7 @@ asignados al barbero).
   únicamente actualiza `inicio` y `fin`.
 - No aplica el mínimo de dos horas del cliente. El inicio original y el nuevo
   deben seguir siendo futuros al ejecutar el UPDATE, tras esperar bloqueos.
-- Disponibilidad: hoy + seis días calendario, Buenos Aires, inicios cada 15
+- Disponibilidad: hoy + seis días calendario, inicios cada 15
   minutos, jornada completa, sin superposición del barbero ni del cliente.
   La propia reserva se excluye; las franjas usan `[inicio, fin)`.
 - Si el servicio fue desactivado o desasignado, rechaza tanto la consulta como
@@ -263,7 +262,7 @@ asignados al barbero).
 #### Atención sin reserva
 
 - `GET /api/barbero/atenciones/opciones`: servicios activos asignados, límites
-  `fecha_minima` y `hoy` en Buenos Aires, y `aviso` con `revision` y horarios.
+  `fecha_minima` y `hoy`, y `aviso` con `revision` y horarios.
 - `POST /api/barbero/atenciones`: recibe `solicitud` (UUID por envío), `cliente`
   (`{ tipo: "registrado", id }` de usuario o `{ tipo: "ocasional", nombre, telefono }`),
   `momento` (`{ tipo: "ahora" }` o `{ tipo: "anterior", fecha, hora }`), `servicio`,
@@ -279,7 +278,7 @@ asignados al barbero).
 #### Historial de atenciones del barbero
 
 - `GET /api/barbero/historial`: `{ atenciones, paginacion }`, 10 por página.
-  Acepta `desde`/`hasta` (fechas inclusivas en Buenos Aires), `cliente` (nombre
+  Acepta `desde`/`hasta` (fechas inclusivas), `cliente` (nombre
   parcial), `origen` (`con_reserva` u `ocasional`) y `pagina`.
 - `GET /api/barbero/historial/:id`: `{ atencion }`, con el horario del turno si
   existe. Devuelve `404` para IDs inválidos, ajenos o inexistentes.

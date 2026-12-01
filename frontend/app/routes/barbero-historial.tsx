@@ -73,7 +73,7 @@ function Listado({ atenciones, paginacion, filtros, error }: ListadoAtenciones &
   const hayFiltros = Object.values(filtros).some(Boolean);
   return <PaginaBarbero titulo="Historial de atenciones">
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <p className={textoSuave}>Consultá tus servicios realizados y sus cobros. Horarios de Buenos Aires.</p>
+      <p className={textoSuave}>Consultá tus servicios realizados y sus cobros.</p>
       {!error ? <a className={`${botonSecundario} text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950`}
         href={urlHistorial(filtros, 1, "exportar")}>Exportar a Excel</a> : null}
     </div>
@@ -164,15 +164,14 @@ function Detalle({ atencion, volver, error }: {
 }) {
   const turno = atencion?.reserva_inicio && atencion.reserva_fin ? {
     etiqueta: "Horario del turno",
-    valor: `${fechaCorta(atencion.reserva_inicio)} a las ${hora(atencion.reserva_inicio)} – ${
-      atencion.reserva_inicio.slice(0, 10) === atencion.reserva_fin.slice(0, 10)
-        ? hora(atencion.reserva_fin) : `${fechaCorta(atencion.reserva_fin)} a las ${hora(atencion.reserva_fin)}`}`,
+    valor: `${fechaCorta(atencion.reserva_inicio)} a las ${hora(atencion.reserva_inicio)} – ${atencion.reserva_inicio.slice(0, 10) === atencion.reserva_fin.slice(0, 10)
+      ? hora(atencion.reserva_fin) : `${fechaCorta(atencion.reserva_fin)} a las ${hora(atencion.reserva_fin)}`}`,
   } : null;
   return <PaginaBarbero titulo="Detalle de atención">
     <Link to={volver} className={`inline-flex pb-4 text-sm ${enlaceAuth}`}>Volver al historial</Link>
     {atencion ? <div className="mt-2 max-w-xl">
       <ResumenReserva filas={[
-        { etiqueta: "Fecha y hora de atención", valor: `${fechaCorta(atencion.fecha)} a las ${hora(atencion.fecha)} (Buenos Aires)` },
+        { etiqueta: "Fecha y hora de atención", valor: `${fechaCorta(atencion.fecha)} a las ${hora(atencion.fecha)}` },
         { etiqueta: "Cliente", valor: atencion.cliente },
         { etiqueta: "Servicio realizado", valor: atencion.servicio },
         { etiqueta: "Origen", valor: origenes[atencion.origen] },

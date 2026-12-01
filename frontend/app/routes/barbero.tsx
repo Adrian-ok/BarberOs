@@ -42,15 +42,14 @@ export default function Barbero({ loaderData }: Route.ComponentProps) {
           <p className={`mt-1 text-sm ${textoSuave}`} aria-live="polite" aria-atomic="true">
             {panel ? <><time dateTime={panel.desde}>{fechaCorta(panel.desde)}</time>
               {panel.hasta !== panel.desde ? <> al <time dateTime={panel.hasta}>{fechaCorta(panel.hasta)}</time></> : null}
-              {" · Buenos Aires"}</> : null}
+              {" · "}</> : null}
           </p>
         </div>
         <nav aria-label="Período del resumen" className={`flex max-w-full flex-wrap gap-1 rounded-lg border p-1 ${borde}`}>
           {periodos.map(({ valor, etiqueta }) => <Link key={valor} preventScrollReset
             to={valor === "hoy" ? "/barbero" : `/barbero?periodo=${valor}`}
             aria-current={valor === periodo ? "true" : undefined}
-            className={`inline-flex min-h-11 items-center rounded-md px-2.5 text-sm font-medium sm:px-4 ${
-              valor === periodo ? "bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200"
+            className={`inline-flex min-h-11 items-center rounded-md px-2.5 text-sm font-medium sm:px-4 ${valor === periodo ? "bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200"
                 : "hover:bg-neutral-100 dark:hover:bg-white/10"}`}>
             {etiqueta}
           </Link>)}

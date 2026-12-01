@@ -90,7 +90,7 @@ export default function DetalleReserva({ loaderData }: Route.ComponentProps) {
           { etiqueta: "Duración estimada", valor: `${reserva.duracion_minutos} minutos` },
           { etiqueta: "Barbero", valor: reserva.barbero },
           { etiqueta: "Fecha", valor: fechaReserva(reserva.fecha) },
-          { etiqueta: "Horario", valor: `${reserva.hora_inicio} a ${reserva.hora_fin} · Buenos Aires` },
+          { etiqueta: "Horario", valor: `${reserva.hora_inicio} a ${reserva.hora_fin}` },
           { etiqueta: "Precio de referencia al reservar", valor: precioReserva(reserva.precio_referencia) },
           { etiqueta: "Cliente", valor: reserva.cliente },
           { etiqueta: "Número de reserva", valor: reserva.id },
@@ -142,7 +142,7 @@ function ConfirmarCancelacion({ reserva, onCerrar, onCompletado, onConflicto }: 
       { etiqueta: "Servicio", valor: reserva.servicio },
       { etiqueta: "Barbero", valor: reserva.barbero },
       { etiqueta: "Fecha", valor: fechaReserva(reserva.fecha) },
-      { etiqueta: "Horario", valor: `${reserva.hora_inicio} a ${reserva.hora_fin} · Buenos Aires` },
+      { etiqueta: "Horario", valor: `${reserva.hora_inicio} a ${reserva.hora_fin}` },
     ]} />
     <fetcher.Form method="post" action={`/cliente/historial/${reserva.id}${search}`} className="mt-6 space-y-5">
       <input type="hidden" name="revision" value={reserva.revision} />
