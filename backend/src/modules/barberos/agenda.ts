@@ -4,6 +4,7 @@ import { pool } from '../../db/pool.js';
 import { fechaHoy, zonaHoraria } from '../reservas/reservas.service.js';
 import { AppError } from '../../utils/app-error.js';
 import { revisionReservaBarbero } from './atenciones.js';
+import { barberoDeAgenda } from './barberos.service.js';
 
 const filtros = z.strictObject({
   fecha: z.iso.date('Elegí una fecha válida.').refine((fecha) => fecha >= '0001-01-01', 'Elegí una fecha válida.').optional(),
@@ -110,6 +111,7 @@ export const consultarReservaBarbero: RequestHandler = async (req, res) => {
   const id = z.uuid().safeParse(req.params.id);
   const noDisponible = () => new AppError('La reserva ya no está disponible.', 404);
   if (!id.success) throw noDisponible();
+  const barbero = await barberoDeAgenda(req);
   const resultado = await pool.query(`
     SELECT r.id, r.estado, r.inicio, r.fin, r.cliente_id, r.barbero_id, r.servicio_reservado_id,
       c.nombre AS cliente, c.telefono AS cliente_telefono, uc.email AS cliente_email,
@@ -125,8 +127,8 @@ export const consultarReservaBarbero: RequestHandler = async (req, res) => {
     FROM reservas r JOIN barberos b ON b.id = r.barbero_id
     JOIN clientes c ON c.id = r.cliente_id JOIN servicios s ON s.id = r.servicio_reservado_id
     JOIN usuarios uc ON uc.id = c.usuario_id
-    WHERE r.id = $1 AND b.usuario_id = $2 AND r.estado <> 'cancelada'
-  `, [id.data, req.usuario!.id, zonaHoraria]);
+    WHERE r.id = $1 AND b.id = $2 AND r.estado <> 'cancelada'
+  `, [id.data, barbero, zonaHoraria]);
   if (!resultado.rows[0]) throw noDisponible();
   const fila = resultado.rows[0];
   const servicios = fila.estado === 'confirmada' ? await pool.query(`
@@ -149,7 +151,7 @@ export const consultarAgenda: RequestHandler = async (req, res) => {
   if (vista === 'semana') inicio.setUTCDate(inicio.getUTCDate() - (inicio.getUTCDay() + 6) % 7);
   const desde = inicio.toISOString().slice(0, 10);
   const dias = vista === 'dia' ? 1 : 7;
-  const usuario = req.usuario!.id;
+  const barbero = await barberoDeAgenda(req);
   // Turnos y bloqueos deben corresponder a la misma instantánea de la agenda.
   const { rows: [agenda] } = await pool.query(`
     WITH turnos AS (
@@ -157,28 +159,27 @@ export const consultarAgenda: RequestHandler = async (req, res) => {
         to_char(r.inicio AT TIME ZONE $4, 'YYYY-MM-DD') AS fecha,
         to_char(r.inicio AT TIME ZONE $4, 'HH24:MI') AS inicio,
         to_char(r.fin AT TIME ZONE $4, 'HH24:MI') AS fin
-      FROM reservas r JOIN barberos b ON b.id = r.barbero_id
+      FROM reservas r
       JOIN clientes c ON c.id = r.cliente_id JOIN servicios s ON s.id = r.servicio_reservado_id
-      WHERE b.usuario_id = $1 AND r.estado <> 'cancelada'
+      WHERE r.barbero_id = $1 AND r.estado <> 'cancelada'
         AND r.inicio >= ($2::date::timestamp AT TIME ZONE $4)
         AND r.inicio < (($2::date + $3::integer)::timestamp AT TIME ZONE $4)
     ), jornada AS (
       SELECT h.dia_semana, to_char(h.hora_inicio, 'HH24:MI') AS inicio,
         to_char(h.hora_fin, 'HH24:MI') AS fin
-      FROM horarios_laborales h JOIN barberos b ON b.id = h.barbero_id
-      WHERE b.usuario_id = $1
+      FROM horarios_laborales h WHERE h.barbero_id = $1
     ), bloqueos AS (
       SELECT bl.id, to_char(bl.inicio AT TIME ZONE $4, 'YYYY-MM-DD"T"HH24:MI') AS inicio,
         to_char(least(bl.fin, bl.levantado_en) AT TIME ZONE $4, 'YYYY-MM-DD"T"HH24:MI') AS fin,
         (bl.levantado_en IS NULL AND bl.fin > statement_timestamp()) AS puede_levantar
-      FROM bloqueos_agenda bl JOIN barberos b ON b.id = bl.barbero_id
-      WHERE b.usuario_id = $1 AND least(bl.fin, bl.levantado_en) > bl.inicio
+      FROM bloqueos_agenda bl
+      WHERE bl.barbero_id = $1 AND least(bl.fin, bl.levantado_en) > bl.inicio
         AND least(bl.fin, bl.levantado_en) > ($2::date::timestamp AT TIME ZONE $4)
         AND bl.inicio < (($2::date + $3::integer)::timestamp AT TIME ZONE $4)
     )
     SELECT coalesce((SELECT json_agg(t ORDER BY fecha, inicio, id) FROM turnos t), '[]') AS turnos,
       coalesce((SELECT json_agg(j ORDER BY dia_semana, inicio) FROM jornada j), '[]') AS jornada,
       coalesce((SELECT json_agg(b ORDER BY inicio, id) FROM bloqueos b), '[]') AS bloqueos
-  `, [usuario, desde, dias, zonaHoraria]);
+  `, [barbero, desde, dias, zonaHoraria]);
   res.json({ fecha: seleccion, desde, dias, vista, hoy, zonaHoraria, ...agenda });
 };

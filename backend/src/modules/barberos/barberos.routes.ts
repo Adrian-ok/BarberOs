@@ -1,6 +1,13 @@
 import { Router } from 'express';
 import { autenticar, autorizarRoles } from '../../middlewares/auth.js';
 import { detalle, jornada, listar, servicios } from './barberos.controller.js';
+import { consultarAgenda, consultarReservaBarbero } from './agenda.js';
+import { opcionesAgenda } from './barberos.service.js';
+import { opcionesAtencionSinReserva, registrarAtencion, registrarAtencionSinReserva } from './atenciones.js';
+import { buscarClientesParaBarbero, consultarOpcionesPorBarbero, crearReservaPorBarbero } from '../reservas/reservas.controller.js';
+import { cancelarReservaBarbero } from './cancelacion.js';
+import { marcarAusenciaReservaBarbero } from './ausencia.js';
+import { opcionesReprogramacionBarbero, reprogramarReservaBarbero } from './reprogramacion.js';
 
 export const barberosRoutes = Router();
 barberosRoutes.use((_req, res, next) => {
@@ -9,6 +16,20 @@ barberosRoutes.use((_req, res, next) => {
 });
 barberosRoutes.use(autenticar, autorizarRoles('administrador'));
 barberosRoutes.get('/', listar);
+barberosRoutes.get('/opciones-agenda', async (_req, res) => { res.json(await opcionesAgenda()); });
+barberosRoutes.get('/:barberoId/agenda', consultarAgenda);
+barberosRoutes.get('/:barberoId/reservas/clientes', buscarClientesParaBarbero);
+barberosRoutes.get('/:barberoId/reservas/opciones', consultarOpcionesPorBarbero);
+barberosRoutes.post('/:barberoId/reservas', crearReservaPorBarbero);
+barberosRoutes.get('/:barberoId/atenciones/opciones', opcionesAtencionSinReserva);
+barberosRoutes.post('/:barberoId/atenciones', registrarAtencionSinReserva);
+const reserva = '/:barberoId/reservas/:id';
+barberosRoutes.get(reserva, consultarReservaBarbero);
+barberosRoutes.get(`${reserva}/opciones-reprogramacion`, opcionesReprogramacionBarbero);
+barberosRoutes.post(`${reserva}/reprogramar`, reprogramarReservaBarbero);
+barberosRoutes.post(`${reserva}/cancelar`, cancelarReservaBarbero);
+barberosRoutes.post(`${reserva}/ausencia`, marcarAusenciaReservaBarbero);
+barberosRoutes.post(`${reserva}/atencion`, registrarAtencion);
 barberosRoutes.get('/:id', detalle);
 barberosRoutes.post('/:id/servicios', servicios);
 barberosRoutes.post('/:id/jornada', jornada);

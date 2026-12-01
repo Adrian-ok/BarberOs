@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import { pool } from '../../db/pool.js';
 import { AppError } from '../../utils/app-error.js';
+import type { Usuario } from '../auth/auth.service.js';
 import type { CancelarReserva, CrearReserva, ReprogramarReserva } from './reservas.schemas.js';
 
 interface ServicioReserva {
@@ -199,7 +200,7 @@ export async function serviciosActivosBarbero(client: Pick<PoolClient, 'query'>,
   return resultado.rows;
 }
 
-export async function opcionesPorBarbero(actor: string, cliente: string, servicio?: string) {
+export async function opcionesPorBarbero(barberoId: string, cliente: string, servicio?: string) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -208,9 +209,6 @@ export async function opcionesPorBarbero(actor: string, cliente: string, servici
       WHERE u.id = $1 AND u.activo AND u.rol = 'cliente'
     `, [cliente]);
     if (!ficha.rowCount) throw new AppError('El cliente ya no tiene una cuenta activa. Elegí otro cliente.', 409);
-    const barbero = await client.query('SELECT id FROM barberos WHERE usuario_id = $1 AND activo', [actor]);
-    if (!barbero.rowCount) throw new AppError('Tu ficha de barbero ya no está habilitada.', 403);
-    const barberoId = barbero.rows[0].id;
     const servicios = await serviciosActivosBarbero(client, barberoId);
     const elegido = servicios.find(s => s.id === servicio);
     const ahora = new Date();
@@ -226,24 +224,31 @@ export async function opcionesPorBarbero(actor: string, cliente: string, servici
   }
 }
 
-export function crearPorBarbero(datos: Omit<CrearReserva, 'barbero'> & { cliente: string }, actor: string) {
-  return guardarReserva(datos, datos.cliente, undefined, actor);
+type ActorAgenda = Pick<Usuario, 'id' | 'rol'>;
+
+export function crearPorBarbero(datos: Omit<CrearReserva, 'barbero'> & { cliente: string }, barbero: string, actor: ActorAgenda) {
+  return guardarReserva({ ...datos, barbero }, datos.cliente, undefined, actor);
 }
 
 export function reprogramarReserva(id: string, datos: ReprogramarReserva, usuario: string) {
   return guardarReserva(datos, usuario, id);
 }
 
-async function guardarReserva(datos: Omit<CrearReserva, 'barbero'> & { barbero?: string; revision?: string },
-  usuario: string, id?: string, actorBarbero?: string) {
+async function guardarReserva(datos: CrearReserva & { revision?: string },
+  usuario: string, id?: string, actor?: ActorAgenda) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     // Cuentas antes de perfiles, igual que en Usuarios; luego cliente → barbero → servicio.
+    if (actor) {
+      const autorizado = await client.query(
+        'SELECT id FROM usuarios WHERE id = $1 AND rol = $2 AND activo FOR SHARE', [actor.id, actor.rol]);
+      if (!autorizado.rowCount) throw new AppError('La cuenta ya no está habilitada.', 403);
+    }
     const cuenta = await client.query(
       "SELECT id FROM usuarios WHERE id = $1 AND activo AND rol = 'cliente' FOR SHARE", [usuario],
     );
-    if (!cuenta.rowCount) throw new AppError('La cuenta del cliente no está habilitada para reservar.', actorBarbero ? 409 : 403);
+    if (!cuenta.rowCount) throw new AppError('La cuenta del cliente no está habilitada para reservar.', actor ? 409 : 403);
     const cliente = await client.query<{ id: string }>(
       'SELECT id FROM clientes WHERE usuario_id = $1 FOR UPDATE', [usuario],
     );
@@ -255,8 +260,8 @@ async function guardarReserva(datos: Omit<CrearReserva, 'barbero'> & { barbero?:
     }
     const cuentaBarbero = await client.query(`
       SELECT b.id FROM usuarios u JOIN barberos b ON b.usuario_id = u.id
-      WHERE ${actorBarbero ? 'b.usuario_id' : 'b.id'} = $1 AND u.activo AND u.rol = 'barbero' FOR SHARE OF u
-    `, [actorBarbero ?? datos.barbero]);
+      WHERE b.id = $1 AND u.activo AND u.rol = 'barbero' FOR SHARE OF u
+    `, [datos.barbero]);
     if (!cuentaBarbero.rowCount) throw new AppError('El barbero ya no está disponible. Elegí otro.', 409);
     const barberoId = cuentaBarbero.rows[0].id;
     const barbero = await client.query(
@@ -303,7 +308,7 @@ async function guardarReserva(datos: Omit<CrearReserva, 'barbero'> & { barbero?:
       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id
     `, [cliente.rows[0].id, barberoId, servicio.id,
       `${datos.fecha}T${hora.inicio}:00-03:00`, `${datos.fecha}T${hora.fin}:00-03:00`,
-      servicio.precio_referencia, actorBarbero ?? usuario]);
+       servicio.precio_referencia, actor?.id ?? usuario]);
     await client.query('COMMIT');
     return { id: resultado.rows[0]!.id };
   } catch (error) {

@@ -7,13 +7,13 @@ import { Modal } from "./modal";
 
 const campo = "mt-2 w-full rounded-xl border border-neutral-300 bg-white px-3 py-3 text-base focus:outline-2 focus:outline-blue-700 disabled:opacity-50 dark:border-white/20 dark:bg-gray-950 dark:focus:outline-blue-400";
 
-export function FormularioReprogramacionBarbero({ id, onCerrar, onRevisar }: {
-  id: string; onCerrar: () => void; onRevisar: () => void;
+export function FormularioReprogramacionBarbero({ onCerrar, onRevisar }: {
+  onCerrar: () => void; onRevisar: () => void;
 }) {
-  const { search } = useLocation();
+  const { pathname, search } = useLocation();
   const consulta = new URLSearchParams(search);
   consulta.set("opciones", "reprogramar");
-  const ruta = `/barbero/reservas/${id}?${consulta}`;
+  const ruta = `${pathname}?${consulta}`;
   const opciones = useFetcher<typeof loader>();
   const { load } = opciones;
   const guardar = useFetcher<typeof action>();
@@ -59,7 +59,7 @@ export function FormularioReprogramacionBarbero({ id, onCerrar, onRevisar }: {
       </p>
       {!datos.dias.some((dia) => dia.horas.length) ? <p role="status" className="mt-5 text-sm">
         No hay horarios disponibles en los próximos siete días. Se conserva el turno original.
-      </p> : <guardar.Form method="post" action={`/barbero/reservas/${id}${search}`} className="mt-5 space-y-5">
+      </p> : <guardar.Form method="post" action={pathname + search} className="mt-5 space-y-5">
         <input type="hidden" name="accion" value="reprogramar" />
         <input type="hidden" name="revision" value={datos.reserva.revision} />
         <div>

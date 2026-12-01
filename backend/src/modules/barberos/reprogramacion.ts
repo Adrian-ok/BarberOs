@@ -5,6 +5,7 @@ import { pool } from '../../db/pool.js';
 import { AppError } from '../../utils/app-error.js';
 import { calcularDias, fechaHoy, jornadasBarbero, ocupacionesReserva, zonaHoraria } from '../reservas/reservas.service.js';
 import { revisionReservaBarbero } from './atenciones.js';
+import { barberoDeAgenda, bloquearClienteDeReserva } from './barberos.service.js';
 
 interface Reserva {
   id: string; estado: string; inicio: Date; fin: Date; precio_referencia: string;
@@ -32,16 +33,16 @@ function validarPlazo(reserva: Reserva) {
   }
 }
 
-async function reservaPropia(client: PoolClient, id: string, usuario: string, bloquear = false) {
+async function reservaParaReprogramar(client: PoolClient, id: string, barbero: string, bloquear = false) {
   const resultado = await client.query<Reserva>(`
     SELECT r.*, c.usuario_id AS cliente_usuario_id, c.nombre AS cliente, s.nombre AS servicio,
       to_char(r.inicio AT TIME ZONE $3, 'YYYY-MM-DD') AS fecha,
       to_char(r.inicio AT TIME ZONE $3, 'HH24:MI') AS hora_inicio,
       to_char(r.fin AT TIME ZONE $3, 'HH24:MI') AS hora_fin
-    FROM reservas r JOIN barberos b ON b.id = r.barbero_id
+    FROM reservas r
     JOIN clientes c ON c.id = r.cliente_id JOIN servicios s ON s.id = r.servicio_reservado_id
-    WHERE r.id = $1 AND b.usuario_id = $2 ${bloquear ? 'FOR UPDATE OF r' : ''}
-  `, [id, usuario, zonaHoraria]);
+    WHERE r.id = $1 AND r.barbero_id = $2 ${bloquear ? 'FOR UPDATE OF r' : ''}
+  `, [id, barbero, zonaHoraria]);
   const reserva = resultado.rows[0];
   if (!reserva) throw new AppError('La reserva ya no está disponible.', 404);
   validarPlazo(reserva);
@@ -70,7 +71,8 @@ export const opcionesReprogramacionBarbero: RequestHandler = async (req, res) =>
   const client = await pool.connect();
   try {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-    const reserva = await reservaPropia(client, id, req.usuario!.id);
+    const barbero = await barberoDeAgenda(req, client);
+    const reserva = await reservaParaReprogramar(client, id, barbero);
     await validarServicio(client, reserva);
     const dias = await diasDisponibles(client, reserva);
     validarPlazo(reserva);
@@ -94,19 +96,9 @@ export const reprogramarReservaBarbero: RequestHandler = async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const usuario = req.usuario!.id;
-    const cuenta = await client.query(
-      "SELECT id FROM usuarios WHERE id = $1 AND activo AND rol = 'barbero' FOR SHARE", [usuario],
-    );
-    if (!cuenta.rowCount) throw new AppError('La cuenta ya no está habilitada.', 403);
-    const propia = await client.query<{ cliente_id: string }>(`
-      SELECT r.cliente_id FROM reservas r JOIN barberos b ON b.id = r.barbero_id
-      WHERE r.id = $1 AND b.usuario_id = $2
-    `, [id, usuario]);
-    if (!propia.rows[0]) throw new AppError('La reserva ya no está disponible.', 404);
-    // Compartir el orden con reservas, cancelaciones y atenciones evita bloqueos cruzados.
-    await client.query('SELECT id FROM clientes WHERE id = $1 FOR UPDATE', [propia.rows[0].cliente_id]);
-    const reserva = await reservaPropia(client, id, usuario, true);
+    const barberoId = await barberoDeAgenda(req, client, true);
+    await bloquearClienteDeReserva(client, id, barberoId);
+    const reserva = await reservaParaReprogramar(client, id, barberoId, true);
     if (datos.revision !== revisionReservaBarbero(reserva)) {
       throw new AppError('La reserva cambió desde que abriste el formulario. Cerralo y revisá sus datos antes de confirmar.', 409);
     }

@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'express';
+import { barberoDeAgenda } from '../barberos/barberos.service.js';
 import {
   buscarClientesReservaSchema, cancelarReservaSchema, crearPorBarberoSchema, crearReservaSchema,
   filtrosReservasSchema, idReservaSchema, opcionesPorBarberoSchema, opcionesReservaSchema, reprogramarReservaSchema,
@@ -17,16 +18,18 @@ export const crear: RequestHandler = async (req, res) => {
 };
 
 export const buscarClientesParaBarbero: RequestHandler = async (req, res) => {
+  await barberoDeAgenda(req);
   res.json(await buscarClientesReserva(buscarClientesReservaSchema.parse(req.query).q));
 };
 
 export const consultarOpcionesPorBarbero: RequestHandler = async (req, res) => {
   const { cliente, servicio } = opcionesPorBarberoSchema.parse(req.query);
-  res.json(await opcionesPorBarbero(req.usuario!.id, cliente, servicio));
+  res.json(await opcionesPorBarbero(await barberoDeAgenda(req), cliente, servicio));
 };
 
 export const crearReservaPorBarbero: RequestHandler = async (req, res) => {
-  res.status(201).json(await crearPorBarbero(crearPorBarberoSchema.parse(req.body), req.usuario!.id));
+  const barbero = await barberoDeAgenda(req);
+  res.status(201).json(await crearPorBarbero(crearPorBarberoSchema.parse(req.body), barbero, req.usuario!));
 };
 
 export const opcionesReprogramacion: RequestHandler = async (req, res) => {

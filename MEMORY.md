@@ -2,12 +2,12 @@
 ## Estado actual
 - React Router 8 SSR + Vite + Tailwind; Express 5 + TypeScript + `pg`: auth, administración y reservas.
 - Base local `barber_os`: migraciones 001–008 aplicadas; `bloqueos_agenda` conserva el período original y cuándo se levantó.
-- `db:migrate` transaccional y repetible; `db:seed` crea cuentas de `.env` sin modificar existentes.
+- `/admin/agenda`: hoy/día, un barbero activo por vez, sin selección inicial. «Hoy» redirige a la ruta pública, nunca al `pathname` interno `.data`; verificado en Día y Semana conservando el barbero. Detalle y cuatro acciones compartidos con el barbero, con el administrador como actor.
 - Usuarios/servicios: gestión en modales y filtros; Barberos: ficha, servicios habilitados y jornada por día.
 - Menú barbero: Panel, Agenda, Historial y Mi cuenta; logout solo en Mi cuenta.
 - Reservas: alta/reprogramación/cancelación transaccionales, comprobante, historial y detalle; sin correo. Barbero: «Ver reserva» incluye teléfono/correo del cliente como enlaces tel:/mailto: debajo del nombre; solo detalle propio, sin exponerlos en la agenda.
 ## Decisiones (y por qué)
-- Alta desde Agenda: búsqueda por nombre o correo de clientes activos; sin cuenta, el barbero pide el alta al administrador. El turno pertenece al cliente y `creado_por` al barbero de sesión; sin migraciones.
+- Alta y atención sin turno desde ambas agendas: la personal usa el barbero de sesión; la administrativa fija el barbero activo de la ruta y registra al administrador como autor. Reserva solo para cliente activo («Ir a Usuarios» si no aparece); atención también admite ocasional. Reintentos de atención con igual actor/solicitud pero distinto barbero: 409.
 - Registro público solo cliente; luego login con email precargado, sin sesión automática.
 - JWT HS256 en cookie HttpOnly `barberos_sesion`, SameSite=Lax; Secure/HTTPS en producción; 1 o 7 días.
 - Contraseña: mínimo 8 caracteres, mayúscula y símbolo; máximo 72 bytes UTF-8 (bcrypt, 10 rondas).
@@ -40,11 +40,11 @@
 ## Verificación y errores a evitar
 - Bloqueos propios: vista previa revisada y cancelación atómica «Ausencia / cierre», nunca turnos iniciados. Ficha serializa altas; FOR UPDATE NOWAIT sobre reservas evita esperas cruzadas. Levantar solo libera el futuro. Verificados permisos, conflictos, límites, historial y agenda a 320px/escritorio.
 - Reprogramar barbero: tipos/build; 43 consultas API + carrera y cruce de inicio durante UPDATE; cliente ≥2h intacto. Navegador: modal, cambio de día, 320px, servicio desactivado antes/después de abrir, conflicto conserva selección y turno. Atención/cobro: 38 consultas y rollback simulado previos.
-- Cancelar barbero: typecheck/build; navegador en 320px y escritorio. Probados motivo vacío y escrito, aviso en agenda, turno liberado, motivo/actor en base, turno iniciado deshabilitado y conflicto de revisión con «Cerrar y revisar reserva». Reserva usada restaurada a confirmada.
+- Agenda admin: verificados permisos, carrera de reserva con barbero, reintentos de cobro y autor en BD. Navegador: alta de reserva, consulta de Usuarios, atención registrada/ocasional, aviso de 30 min y retorno semanal a 320px. Datos de prueba retirados.
 - Ausencia: tipos/build y 16 comprobaciones API (permisos, tolerancia, revisión, duplicados/carrera, persistencia y sin tope). Navegador: modal a 320px, aviso/franja ocupada, conflicto en dos pestañas y revisar estado. Reserva y horario originales restaurados; servidores cerrados.
 - Contacto: tipos/build, API y navegador a 320px; permisos, enlaces y orden comprobados. Atención sin reserva: tipos/build, 35 solicitudes API (incluye reintentos simultáneos, reversión y cierre con reserva) y navegador a 320px para alta actual y anterior. Datos de prueba retirados.
 - Historial del barbero: solo atenciones propias, orden por `fecha_atencion`/ID descendente; filtros inclusivos en Buenos Aires, cliente y origen; detalle de solo lectura y Excel de todos los resultados.
 - Panel del barbero: un turno propio en curso o próximo (aunque sea otro día); Hoy/Semana/Mes en Buenos Aires. Origen y cobros por fecha de atención, ausencias/cancelaciones por inicio previsto. Tipos/build, 13 solicitudes API, límites con reloj controlado y navegador a 320px/escritorio.
 - No hay exclusión SQL de solapes: respetar bloqueos. Escapar %, _ y barra inversa en ILIKE y contar/paginar en la misma instantánea. Validar redirectTo normalizado, sin `.data`/`_routes`. API en `backend/README.md`.
 ## Pendiente
-- Administración: excepción al plazo, bloqueos de agendas ajenas, reservas, corrección de cobros e ingresos. Pendientes correo, recuperación/verificación de email, cambio de clave autogestionado y refresh token.
+- Administración: bloqueos de agendas ajenas, corrección de cobros e ingresos. Pendientes correo, recuperación/verificación de email, cambio de clave autogestionado y refresh token.

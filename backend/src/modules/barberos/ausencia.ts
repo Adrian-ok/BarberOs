@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { pool } from '../../db/pool.js';
 import { AppError } from '../../utils/app-error.js';
 import { revisionReservaBarbero } from './atenciones.js';
+import { barberoDeAgenda, bloquearClienteDeReserva } from './barberos.service.js';
 
 interface Reserva {
   id: string; cliente_id: string; barbero_id: string; servicio_reservado_id: string;
@@ -29,11 +30,10 @@ function validarAusencia(reserva: Reserva) {
   }
 }
 
-async function reservaPropia(client: PoolClient, id: string, usuario: string) {
+async function reservaParaAusencia(client: PoolClient, id: string, barbero: string) {
   const resultado = await client.query<Reserva>(`
-    SELECT r.* FROM reservas r JOIN barberos b ON b.id = r.barbero_id
-    WHERE r.id = $1 AND b.usuario_id = $2 FOR UPDATE OF r
-  `, [id, usuario]);
+    SELECT * FROM reservas WHERE id = $1 AND barbero_id = $2 FOR UPDATE
+  `, [id, barbero]);
   const reserva = resultado.rows[0];
   if (!reserva) throw new AppError('La reserva ya no está disponible.', 404);
   validarAusencia(reserva);
@@ -46,24 +46,15 @@ export const marcarAusenciaReservaBarbero: RequestHandler = async (req, res) => 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const usuario = req.usuario!.id;
-    const cuenta = await client.query(
-      "SELECT id FROM usuarios WHERE id = $1 AND activo AND rol = 'barbero' FOR SHARE", [usuario],
-    );
-    if (!cuenta.rowCount) throw new AppError('La cuenta ya no está habilitada.', 403);
-    const propia = await client.query<{ cliente_id: string }>(`
-      SELECT r.cliente_id FROM reservas r JOIN barberos b ON b.id = r.barbero_id
-      WHERE r.id = $1 AND b.usuario_id = $2
-    `, [id, usuario]);
-    if (!propia.rows[0]) throw new AppError('La reserva ya no está disponible.', 404);
-    // Mismo orden que reservas, reprogramaciones, cancelaciones y atenciones.
-    await client.query('SELECT id FROM clientes WHERE id = $1 FOR UPDATE', [propia.rows[0].cliente_id]);
-    const reserva = await reservaPropia(client, id, usuario);
+    const barbero = await barberoDeAgenda(req, client, true);
+    await bloquearClienteDeReserva(client, id, barbero);
+    const reserva = await reservaParaAusencia(client, id, barbero);
     if (datos.revision !== revisionReservaBarbero(reserva)) {
       throw new AppError('La reserva cambió desde que abriste el detalle. Revisá sus datos actuales antes de confirmar la ausencia.', 409);
     }
     // La ausencia conserva la franja ocupada: solo la cancelación la libera.
-    await client.query('SELECT id FROM barberos WHERE id = $1 FOR UPDATE', [reserva.barbero_id]);
+    const ficha = await client.query('SELECT id FROM barberos WHERE id = $1 AND activo FOR UPDATE', [barbero]);
+    if (!ficha.rowCount) throw new AppError('El barbero ya no está habilitado.', 403);
     const resultado = await client.query<{ id: string }>(`
       UPDATE reservas SET estado = 'ausente'
       WHERE id = $1 AND estado = 'confirmada' AND inicio + interval '10 minutes' <= clock_timestamp()

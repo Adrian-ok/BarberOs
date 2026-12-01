@@ -6,6 +6,7 @@ import { pool } from '../../db/pool.js';
 import { AppError } from '../../utils/app-error.js';
 import { nombreSchema, telefonoSchema } from '../auth/auth.schemas.js';
 import { serviciosActivosBarbero, zonaHoraria } from '../reservas/reservas.service.js';
+import { barberoDeAgenda, bloquearClienteDeReserva } from './barberos.service.js';
 
 interface ReservaAtencion {
   id: string; cliente_id: string; barbero_id: string; servicio_reservado_id: string;
@@ -85,21 +86,11 @@ export const registrarAtencion: RequestHandler = async (req, res) => {
   try {
     await client.query('BEGIN');
     const usuario = req.usuario!.id;
-    const cuenta = await client.query(
-      "SELECT id FROM usuarios WHERE id = $1 AND activo AND rol = 'barbero' FOR SHARE", [usuario],
-    );
-    if (!cuenta.rowCount) throw new AppError('La cuenta ya no está habilitada.', 403);
-    const propia = await client.query<{ cliente_id: string }>(`
-      SELECT r.cliente_id FROM reservas r JOIN barberos b ON b.id = r.barbero_id
-      WHERE r.id = $1 AND b.usuario_id = $2
-    `, [id.data, usuario]);
-    if (!propia.rows[0]) throw new AppError('La reserva ya no está disponible.', 404);
-    // El mismo orden que reservas/cancelaciones: cuenta → cliente → reserva → barbero → servicio.
-    await client.query('SELECT id FROM clientes WHERE id = $1 FOR UPDATE', [propia.rows[0].cliente_id]);
+    const barberoId = await barberoDeAgenda(req, client, true);
+    await bloquearClienteDeReserva(client, id.data, barberoId);
     const resultado = await client.query<ReservaAtencion>(`
-      SELECT r.* FROM reservas r JOIN barberos b ON b.id = r.barbero_id
-      WHERE r.id = $1 AND b.usuario_id = $2 FOR UPDATE OF r
-    `, [id.data, usuario]);
+      SELECT * FROM reservas WHERE id = $1 AND barbero_id = $2 FOR UPDATE
+    `, [id.data, barberoId]);
     const reserva = resultado.rows[0];
     if (!reserva) throw new AppError('La reserva ya no está disponible.', 404);
     if (reserva.estado !== 'confirmada') {
@@ -190,11 +181,7 @@ async function avisoReservas(client: Pick<PoolClient, 'query'>, barbero: string,
 }
 
 export const opcionesAtencionSinReserva: RequestHandler = async (req, res) => {
-  const ficha = await pool.query<{ id: string }>(
-    'SELECT id FROM barberos WHERE usuario_id = $1 AND activo', [req.usuario!.id],
-  );
-  const barbero = ficha.rows[0]?.id;
-  if (!barbero) throw new AppError('Tu ficha de barbero ya no está habilitada.', 403);
+  const barbero = await barberoDeAgenda(req);
   const [servicios, reloj] = await Promise.all([serviciosActivosBarbero(pool, barbero), relojAtencion(pool)]);
   res.json({
     servicios, hoy: reloj.hoy, fecha_minima: reloj.fecha_minima,
@@ -208,17 +195,15 @@ export const registrarAtencionSinReserva: RequestHandler = async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const cuenta = await client.query(
-      "SELECT id FROM usuarios WHERE id = $1 AND activo AND rol = 'barbero' FOR SHARE", [usuario],
-    );
-    if (!cuenta.rowCount) throw new AppError('La cuenta ya no está habilitada.', 403);
+    const barbero = await barberoDeAgenda(req, client, true);
     // Un mismo envío espera su resultado antes de volver a validar datos o crear un cliente.
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
       [`atencion-sin-reserva:${usuario}:${datos.solicitud}`]);
-    const previa = await client.query<{ id: string }>(`
-      SELECT id FROM atenciones WHERE registrado_por = $1 AND solicitud_id = $2
+    const previa = await client.query<{ id: string; barbero_id: string }>(`
+      SELECT id, barbero_id FROM atenciones WHERE registrado_por = $1 AND solicitud_id = $2
     `, [usuario, datos.solicitud]);
     if (previa.rows[0]) {
+      if (previa.rows[0].barbero_id !== barbero) throw new AppError('Esta solicitud ya fue registrada para otro barbero.', 409);
       await client.query('COMMIT');
       res.json({ id: previa.rows[0].id, mensaje: mensajeGuardado });
       return;
@@ -238,11 +223,10 @@ export const registrarAtencionSinReserva: RequestHandler = async (req, res) => {
       if (!cliente) throw new AppError('El cliente ya no tiene una cuenta activa. Elegí otro cliente.', 409);
     }
     // Respetar el orden de los escritores de reservas: cliente → barbero → servicio.
-    const ficha = await client.query<{ id: string }>(
-      'SELECT id FROM barberos WHERE usuario_id = $1 AND activo FOR UPDATE', [usuario],
+    const ficha = await client.query(
+      'SELECT id FROM barberos WHERE id = $1 AND activo FOR UPDATE', [barbero],
     );
-    const barbero = ficha.rows[0]?.id;
-    if (!barbero) throw new AppError('Tu ficha de barbero ya no está habilitada.', 403);
+    if (!ficha.rowCount) throw new AppError('El barbero ya no está habilitado.', 403);
     const catalogo = await client.query<{ precio_referencia: string }>(`
       SELECT s.precio_referencia FROM servicios s
       JOIN barbero_servicios bs ON bs.servicio_id = s.id

@@ -40,7 +40,7 @@ export function FormularioAtencion({ reserva, servicios, onCerrar, onRevisar }: 
   reserva: ReservaBarbero; servicios: ServicioAtencion[]; onCerrar: () => void; onRevisar: () => void;
 }) {
   const fetcher = useFetcher<typeof action>();
-  const { search } = useLocation();
+  const { pathname, search } = useLocation();
   const [servicio, setServicio] = useState(reserva.servicio_reservado_id);
   const [importe, setImporte] = useState(reserva.precio_referencia);
   const [observacion, setObservacion] = useState("");
@@ -68,7 +68,7 @@ export function FormularioAtencion({ reserva, servicios, onCerrar, onRevisar }: 
       <p className="text-sm text-neutral-600 dark:text-neutral-400">Cliente</p>
       <p className="mt-1 font-semibold">{reserva.cliente}</p>
     </div>
-    <fetcher.Form method="post" action={`/barbero/reservas/${reserva.id}${search}`} className="mt-5 space-y-5">
+    <fetcher.Form method="post" action={pathname + search} className="mt-5 space-y-5">
       <input type="hidden" name="accion" value="atencion" />
       <input type="hidden" name="revision" value={reserva.revision} />
       <fieldset disabled={pendiente} className="space-y-2">
@@ -126,6 +126,7 @@ function BuscarClienteAtencion({ cliente, onCambiar, error }: {
   cliente: ClienteParaReserva | null; onCambiar: (cliente: ClienteParaReserva | null) => void; error?: string;
 }) {
   const busqueda = useFetcher<typeof cargarAgenda>();
+  const { pathname } = useLocation();
   const datos = busqueda.data?.modo === "alta" ? busqueda.data : null;
   const resultados = datos?.resultados;
   if (cliente) return <div className="flex flex-wrap items-start justify-between gap-2 rounded-lg bg-neutral-100 p-3 dark:bg-white/5">
@@ -136,7 +137,7 @@ function BuscarClienteAtencion({ cliente, onCambiar, error }: {
   </div>;
 
   return <div className="space-y-3">
-    <busqueda.Form method="get" action="/barbero/agenda" className="space-y-3">
+    <busqueda.Form method="get" action={pathname} className="space-y-3">
       <input type="hidden" name="nueva" value="1" />
       <Campo label="Buscar cliente por nombre o correo electrónico" type="search" name="q"
         defaultValue={datos?.q} required minLength={2} maxLength={254} error={error} />
@@ -157,8 +158,8 @@ function BuscarClienteAtencion({ cliente, onCambiar, error }: {
   </div>;
 }
 
-export function FormularioAtencionSinReserva({ opciones, solicitud, destino }: {
-  opciones: OpcionesAtencionSinReserva; solicitud: string; destino: string;
+export function FormularioAtencionSinReserva({ opciones, solicitud, destino, nombreBarbero }: {
+  opciones: OpcionesAtencionSinReserva; solicitud: string; destino: string; nombreBarbero: string | null;
 }) {
   const guardado = useFetcher<typeof guardarAgenda>();
   const revalidator = useRevalidator();
@@ -206,11 +207,12 @@ export function FormularioAtencionSinReserva({ opciones, solicitud, destino }: {
     setRevisando(false);
   }
 
-  if (!opciones.servicios.length && !revisando) return <p role="status">No tenés servicios activos asignados.</p>;
+  if (!opciones.servicios.length && !revisando) return <p role="status">El barbero no tiene servicios activos asignados.</p>;
   if (revisando) return <section aria-labelledby="revision-atencion" className="space-y-5">
     <h2 id="revision-atencion" ref={tituloRevision} tabIndex={-1} className="text-xl font-semibold">Revisá la atención</h2>
     <ResumenReserva filas={[
       { etiqueta: "Cliente", valor: nombreCliente },
+      ...(nombreBarbero ? [{ etiqueta: "Barbero", valor: nombreBarbero }] : []),
       ...(tipoCliente === "ocasional" ? [{ etiqueta: "Teléfono", valor: borrador.telefono }] : []),
       { etiqueta: "Momento de la atención", valor: momento },
       { etiqueta: "Servicio realizado", valor: servicioElegido?.nombre ?? "Ya no está disponible" },
@@ -226,7 +228,7 @@ export function FormularioAtencionSinReserva({ opciones, solicitud, destino }: {
       {aviso?.revision ? <fieldset key={aviso.revision} disabled={pendiente}
         className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-400/30 dark:bg-amber-950/40 dark:text-amber-100">
         <legend className="sr-only">Aviso de reservas</legend>
-        <p className="font-semibold">Tenés reservas en curso o en los próximos 30 minutos</p>
+        <p className="font-semibold">{nombreBarbero ?? "El barbero"} tiene reservas en curso o en los próximos 30 minutos.</p>
         <ul className="space-y-1">
           {aviso.reservas.map((reserva) => <li key={`${reserva.fecha}:${reserva.hora_inicio}:${reserva.hora_fin}`}>
             {fechaReserva(reserva.fecha)} · {reserva.hora_inicio} a {reserva.hora_fin}

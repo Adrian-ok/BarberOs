@@ -126,6 +126,26 @@ atención; los estados de las reservas siguen el inicio programado.
 `turno` es la reserva confirmada propia en curso o la próxima, incluso si
 queda fuera del período elegido. Es `null` si no hay ninguna.
 
+### Agenda del administrador
+
+`GET /api/barberos/opciones-agenda` devuelve los barberos activos con cuenta habilitada
+(`[{ id, nombre }]`). Sin selección, el frontend solo solicita estas opciones.
+`GET /api/barberos/:barberoId/agenda` acepta `fecha` y `vista` como la agenda personal.
+
+Para crear una reserva, usar `GET /api/barberos/:barberoId/reservas/clientes`,
+`GET /api/barberos/:barberoId/reservas/opciones` y `POST /api/barberos/:barberoId/reservas`.
+Para atenciones sin reserva, usar `GET /api/barberos/:barberoId/atenciones/opciones`
+y `POST /api/barberos/:barberoId/atenciones`. Los cuerpos, plazos y avisos son los
+mismos que en la agenda personal. El barbero se toma de la ruta y el autor de la
+sesión administrativa. Reutilizar una solicitud de atención para otro barbero devuelve 409.
+
+Bajo `/api/barberos/:barberoId/reservas/:id` se puede consultar el detalle (`GET`),
+obtener `/opciones-reprogramacion` (`GET`) y confirmar `/atencion`, `/cancelar`,
+`/ausencia` o `/reprogramar` (`POST`). Se aplican los mismos cuerpos, plazos y
+controles de revisión que en la agenda del barbero. Estas rutas requieren rol
+administrador y la reserva debe pertenecer al barbero seleccionado. La atención
+y el cobro se imputan a ese barbero, con el administrador como autor del registro.
+
 ### Agenda del barbero
 
 `GET /api/barbero/agenda?fecha=AAAA-MM-DD&vista=dia|semana` requiere sesión de

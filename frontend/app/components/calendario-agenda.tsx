@@ -1,6 +1,6 @@
 import { DateTime } from "luxon";
-import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { createContext, useContext, useState } from "react";
+import { Link } from "react-router";
 import { Calendar, luxonLocalizer, type DayLayoutFunction, type EventWrapperProps } from "react-big-calendar";
 import type { AgendaBarbero } from "../lib/api.server";
 import { Modal } from "./modal";
@@ -8,6 +8,7 @@ import "react-big-calendar/lib/css/react-big-calendar.css";
 import "./calendario-agenda.css";
 
 const localizer = luxonLocalizer(DateTime, { firstDayOfWeek: 1 });
+const EnlaceReserva = createContext({ ruta: "/barbero/reservas", filtros: "" });
 const etiquetas = { confirmada: "Confirmada", atendida: "Atendida", ausente: "Ausente",
   libre: "Sin reserva", fuera: "Fuera de jornada", bloqueada: "Bloqueada" };
 type Turno = AgendaBarbero["turnos"][number];
@@ -56,7 +57,7 @@ const distribuir: DayLayoutFunction<Bloque> = ({ events, slotMetrics }) => event
 
 function BloqueLectura({ event, style }: EventWrapperProps<Bloque>) {
   const [abierto, setAbierto] = useState(false);
-  const [params] = useSearchParams();
+  const { ruta, filtros } = useContext(EnlaceReserva);
   const { turno, tipo, horario } = event;
   const titulo = turno ? `${turno.cliente} · ${turno.servicio}` : etiquetas[tipo];
   const detalle = `${horario}${turno ? ` · ${etiquetas[tipo]}` : ""}`;
@@ -74,32 +75,65 @@ function BloqueLectura({ event, style }: EventWrapperProps<Bloque>) {
       <p className="font-medium">{turno.servicio}</p>
       <p className="mt-2">{DateTime.fromISO(turno.fecha).setLocale("es-AR").toFormat("d 'de' LLLL, yyyy")} · {horario}</p>
       <p className="mt-2">{etiquetas[tipo]}</p>
-      <Link to={`/barbero/reservas/${turno.id}?${new URLSearchParams({
-        fecha: params.get("fecha") ?? turno.fecha, vista: params.get("vista") === "semana" ? "semana" : "dia",
-      })}`} className="mt-6 inline-flex rounded-lg bg-blue-700 px-5 py-3 text-sm font-medium text-white">
+      <Link to={`${ruta}/${turno.id}?${filtros}`} className="mt-6 inline-flex rounded-lg bg-blue-700 px-5 py-3 text-sm font-medium text-white">
         Ver reserva
       </Link>
     </Modal>}
   </>;
 }
 
-export function CalendarioAgenda({ agenda }: { agenda: AgendaBarbero }) {
+export function CalendarioAgenda({ agenda, rutaReservas = "/barbero/reservas" }: { agenda: AgendaBarbero; rutaReservas?: string }) {
   const fecha = new Date(`${agenda.fecha}T12:00`);
   const semanal = agenda.vista === "semana";
+  const filtros = new URLSearchParams({ fecha: agenda.fecha, vista: agenda.vista }).toString();
   return <>
     <div role="region" aria-label={semanal ? "Agenda semanal con desplazamiento horizontal" : "Agenda diaria"}
       tabIndex={semanal ? 0 : undefined} className={`agenda-grilla ${semanal ? "agenda-semana" : "agenda-dia"}`}>
-      <Calendar<Bloque> localizer={localizer} culture="es-AR" toolbar={false}
+      <EnlaceReserva.Provider value={{ ruta: rutaReservas, filtros }}>
+        <Calendar<Bloque> localizer={localizer} culture="es-AR" toolbar={false}
         views={["day", "week"]} view={semanal ? "week" : "day"} date={fecha}
         min={new Date(`${agenda.fecha}T08:00`)} max={new Date(`${agenda.fecha}T20:00`)}
         getNow={() => DateTime.now().setZone(agenda.zonaHoraria).setZone("local", { keepLocalTime: true }).toJSDate()}
         step={15} timeslots={4} events={bloquesAgenda(agenda)} enableAutoScroll={false}
         dayLayoutAlgorithm={distribuir} components={{ eventWrapper: BloqueLectura }}
         getDrilldownView={() => null} formats={{ timeGutterFormat: "HH:mm", dayFormat: "ccc d" }} />
+      </EnlaceReserva.Provider>
     </div>
     <ul aria-label="Estados de la agenda" className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs">
       {(["confirmada", "atendida", "ausente", "bloqueada", "fuera"] as const).map((tipo) =>
         <li key={tipo}><span aria-hidden="true" className={`agenda-punto agenda-${tipo}`} />{etiquetas[tipo]}</li>)}
     </ul>
   </>;
+}
+
+export function ControlesAgenda({ fecha, vista, barbero }: {
+  fecha: string; vista: AgendaBarbero["vista"]; barbero?: string;
+}) {
+  const dia = DateTime.fromISO(fecha).setLocale("es-AR");
+  const desde = dia.startOf("week");
+  const dias = vista === "dia" ? 1 : 7;
+  const periodo = vista === "dia" ? dia.toFormat("cccc d 'de' LLLL, yyyy")
+    : `${desde.toFormat("d MMM")} – ${desde.plus({ days: 6 }).toFormat("d MMM yyyy")}`;
+  function enlace(fecha: string | null, vista: AgendaBarbero["vista"]) {
+    const query = new URLSearchParams({ vista });
+    if (fecha) query.set("fecha", fecha);
+    if (barbero) query.set("barbero", barbero);
+    return `${barbero === undefined ? "/barbero" : "/admin"}/agenda?${query}`;
+  }
+  const boton = "inline-flex min-h-10 items-center justify-center rounded-lg border border-neutral-300 px-3 text-sm font-medium dark:border-white/20";
+  return <nav aria-label="Controles de la agenda" className="mb-4 flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200 pt-4 dark:border-white/15">
+    <div className="flex items-center gap-2">
+      <Link aria-label="Período anterior" className={boton} to={enlace(dia.minus({ days: dias }).toISODate(), vista)}>‹</Link>
+      <h2 className="text-sm font-semibold first-letter:uppercase sm:text-base">{periodo}</h2>
+      <Link aria-label="Período siguiente" className={boton} to={enlace(dia.plus({ days: dias }).toISODate(), vista)}>›</Link>
+    </div>
+    <div className="flex items-center gap-1">
+      <Link className={boton} to={enlace(null, vista)}>Hoy</Link>
+      {(["dia", "semana"] as const).map((v) => <Link key={v} to={enlace(fecha, v)}
+        aria-current={vista === v ? "page" : undefined}
+        className={`${boton} ${vista === v ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : ""}`}>
+        {v === "dia" ? "Día" : "Semana"}
+      </Link>)}
+    </div>
+  </nav>;
 }

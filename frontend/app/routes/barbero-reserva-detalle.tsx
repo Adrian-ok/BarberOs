@@ -1,10 +1,11 @@
 import { DateTime } from "luxon";
 import { useState } from "react";
-import { data, Link, redirect, useFetcher, useLocation, useRevalidator } from "react-router";
+import { data, Link, redirect, useFetcher, useLocation, useParams, useRevalidator } from "react-router";
 import type { Route } from "./+types/barbero-reserva-detalle";
 import { api, errorApi, type ErrorApi, type ReservaBarbero, type ServicioAtencion, type ReprogramacionBarbero } from "../lib/api.server";
 import { requerirRol } from "../lib/sesion.server";
 import { PaginaBarbero } from "../components/pagina-barbero";
+import { PaginaAdmin } from "../components/pagina-admin";
 import { EstadoReserva } from "../components/estado-reserva";
 import { fechaReserva, precioReserva, ResumenReserva } from "../components/flujo-reserva";
 import { FormularioAtencion } from "../components/formulario-atencion";
@@ -14,16 +15,28 @@ import { Modal } from "../components/modal";
 export function meta() { return [{ title: "Detalle de reserva — BarberOs" }]; }
 export const headers: Route.HeadersFunction = () => ({ "Cache-Control": "no-store" });
 
-function volverAgenda(request: Request) {
+function contextoReserva(request: Request, params: { id: string; barberoId?: string }) {
   const filtros = new URL(request.url).searchParams;
   const fecha = filtros.get("fecha") ?? "";
   const vista = filtros.get("vista") === "semana" ? "semana" : "dia";
-  return /^\d{4}-\d{2}-\d{2}$/.test(fecha) && fecha >= "0001-01-01" && DateTime.fromISO(fecha).isValid
-    ? `/barbero/agenda?${new URLSearchParams({ fecha, vista })}` : "/barbero/agenda";
+  const query = new URLSearchParams();
+  const { barberoId } = params;
+  if (barberoId) query.set("barbero", barberoId);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(fecha) && fecha >= "0001-01-01" && DateTime.fromISO(fecha).isValid) {
+    query.set("fecha", fecha);
+    query.set("vista", vista);
+  }
+  const prefijo = barberoId ? `/barberos/${encodeURIComponent(barberoId)}` : "/barbero";
+  return {
+    rol: barberoId ? "administrador" as const : "barbero" as const,
+    ruta: `${prefijo}/reservas/${encodeURIComponent(params.id)}`,
+    volver: `${barberoId ? "/admin" : "/barbero"}/agenda${query.size ? `?${query}` : ""}`,
+  };
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
-  await requerirRol(request, "barbero");
+  const contexto = contextoReserva(request, params);
+  await requerirRol(request, contexto.rol);
   const form = await request.formData();
   const texto = (campo: string) => typeof form.get(campo) === "string" ? String(form.get(campo)) : "";
   const fallo = (error: ErrorApi["error"], status: number) =>
@@ -32,7 +45,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (accion !== "atencion" && accion !== "reprogramar" && accion !== "cancelar" && accion !== "ausencia") {
     return fallo({ message: "La acción no es válida." }, 400);
   }
-  const response = await api(request, `/barbero/reservas/${encodeURIComponent(params.id)}/${accion}`,
+  const response = await api(request, `${contexto.ruta}/${accion}`,
     accion === "reprogramar" ? {
       fecha: texto("fecha"), hora: texto("hora"), revision: texto("revision"),
     } : accion === "cancelar" ? {
@@ -44,31 +57,34 @@ export async function action({ request, params }: Route.ActionArgs) {
       observacion: texto("observacion"), revision: texto("revision"),
     });
   if (!response.ok) return fallo(await errorApi(response), response.status);
-  const volver = new URL(volverAgenda(request), request.url);
+  const volver = new URL(contexto.volver, request.url);
   if (accion === "reprogramar") {
     const resultado = await response.json() as { fecha: string };
     volver.searchParams.set("fecha", resultado.fecha);
     if (!volver.searchParams.has("vista")) volver.searchParams.set("vista", "dia");
+    if (contexto.rol === "administrador") volver.searchParams.set("reprogramada", "1");
   } else if (accion === "cancelar") {
     volver.searchParams.set("cancelada", "1");
   } else if (accion === "ausencia") {
     volver.searchParams.set("ausente", "1");
+  } else if (contexto.rol === "administrador") {
+    volver.searchParams.set("atencionCargada", "1");
   }
   return redirect(volver.pathname + volver.search, { status: 303, headers: { "Cache-Control": "no-store" } });
 }
 
 export async function loader({ request, params }: Route.LoaderArgs) {
-  await requerirRol(request, "barbero");
-  const volver = volverAgenda(request);
+  const { rol, ruta, volver } = contextoReserva(request, params);
+  await requerirRol(request, rol);
   const vacio = { reserva: null, servicios: [] as ServicioAtencion[], reprogramacion: null as ReprogramacionBarbero | null };
   if (new URL(request.url).searchParams.get("opciones") === "reprogramar") {
-    const response = await api(request, `/barbero/reservas/${encodeURIComponent(params.id)}/opciones-reprogramacion`);
+    const response = await api(request, `${ruta}/opciones-reprogramacion`);
     if (!response.ok) return data({ ...vacio, error: (await errorApi(response)).message, volver },
       { status: response.status, headers: { "Cache-Control": "no-store" } });
     return data({ ...vacio, reprogramacion: await response.json() as ReprogramacionBarbero, error: null, volver },
       { headers: { "Cache-Control": "no-store" } });
   }
-  const response = await api(request, `/barbero/reservas/${encodeURIComponent(params.id)}`);
+  const response = await api(request, ruta);
   if (!response.ok) return data({ ...vacio, error: (await errorApi(response)).message, volver },
     { status: response.status, headers: { "Cache-Control": "no-store" } });
   const { reserva, servicios } = await response.json() as { reserva: ReservaBarbero; servicios: ServicioAtencion[] };
@@ -77,13 +93,15 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 
 export default function DetalleReservaBarbero({ loaderData }: Route.ComponentProps) {
   const { reserva, servicios, error, volver } = loaderData;
+  const admin = Boolean(useParams().barberoId);
+  const Pagina = admin ? PaginaAdmin : PaginaBarbero;
   // Congelar la revisión y los valores al abrir; una revalidación no confirma cambios silenciosamente.
   const [atencion, setAtencion] = useState<{ reserva: ReservaBarbero; servicios: ServicioAtencion[] } | null>(null);
   const [reprogramando, setReprogramando] = useState(false);
   const [cancelando, setCancelando] = useState<ReservaBarbero | null>(null);
   const [marcandoAusencia, setMarcandoAusencia] = useState<ReservaBarbero | null>(null);
   const revalidator = useRevalidator();
-  return <PaginaBarbero titulo="Detalle de reserva">
+  return <Pagina titulo="Detalle de reserva">
     <Link to={volver} className="text-sm font-medium text-blue-700 underline underline-offset-4 dark:text-blue-400">
       Volver a la agenda
     </Link>
@@ -140,22 +158,22 @@ export default function DetalleReservaBarbero({ loaderData }: Route.ComponentPro
     </>}
     {atencion ? <FormularioAtencion reserva={atencion.reserva} servicios={atencion.servicios}
       onCerrar={() => setAtencion(null)} onRevisar={() => { setAtencion(null); revalidator.revalidate(); }} /> : null}
-    {reprogramando && reserva ? <FormularioReprogramacionBarbero id={reserva.id}
+    {reprogramando && reserva ? <FormularioReprogramacionBarbero
       onCerrar={() => setReprogramando(false)} onRevisar={() => { setReprogramando(false); revalidator.revalidate(); }} /> : null}
-    {cancelando ? <ConfirmarCancelacion reserva={cancelando}
+    {cancelando ? <ConfirmarCancelacion reserva={cancelando} actor={admin ? "administrador" : "barbero"}
       onCerrar={() => setCancelando(null)}
       onRevisar={() => { setCancelando(null); revalidator.revalidate(); }} /> : null}
     {marcandoAusencia ? <ConfirmarAusencia reserva={marcandoAusencia}
       onCerrar={() => setMarcandoAusencia(null)}
       onRevisar={() => { setMarcandoAusencia(null); revalidator.revalidate(); }} /> : null}
-  </PaginaBarbero>;
+  </Pagina>;
 }
 
-function ConfirmarCancelacion({ reserva, onCerrar, onRevisar }: {
-  reserva: ReservaBarbero; onCerrar: () => void; onRevisar: () => void;
+function ConfirmarCancelacion({ reserva, actor, onCerrar, onRevisar }: {
+  reserva: ReservaBarbero; actor: string; onCerrar: () => void; onRevisar: () => void;
 }) {
   const fetcher = useFetcher<typeof action>();
-  const { search } = useLocation();
+  const { pathname, search } = useLocation();
   const [motivo, setMotivo] = useState("");
   const pendiente = fetcher.state !== "idle";
   const error = fetcher.data?.error;
@@ -170,7 +188,7 @@ function ConfirmarCancelacion({ reserva, onCerrar, onRevisar }: {
       { etiqueta: "Fecha", valor: fechaReserva(reserva.fecha) },
       { etiqueta: "Horario", valor: `${reserva.hora_inicio} a ${reserva.hora_fin} · Buenos Aires` },
     ]} />
-    <fetcher.Form method="post" action={`/barbero/reservas/${reserva.id}${search}`} className="mt-6 space-y-5">
+    <fetcher.Form method="post" action={pathname + search} className="mt-6 space-y-5">
       <input type="hidden" name="accion" value="cancelar" />
       <input type="hidden" name="revision" value={reserva.revision} />
       <div>
@@ -182,7 +200,7 @@ function ConfirmarCancelacion({ reserva, onCerrar, onRevisar }: {
           aria-invalid={Boolean(errorMotivo)} aria-describedby={`ayuda-motivo-barbero${errorMotivo ? " error-motivo-barbero" : ""}`}
           className="w-full rounded-xl border border-neutral-300 bg-white px-4 py-3 text-base outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-700/20 dark:border-white/20 dark:bg-gray-950 dark:focus:border-blue-400" />
         <p id="ayuda-motivo-barbero" className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
-          Máximo 500 caracteres. Si lo dejás vacío se registrará «Cancelada por el barbero.».
+          Máximo 500 caracteres. Si lo dejás vacío se registrará «Cancelada por el {actor}.».
         </p>
         {errorMotivo ? <p id="error-motivo-barbero" className="mt-2 text-sm text-red-700 dark:text-red-400">{errorMotivo}</p> : null}
       </div>
@@ -209,7 +227,7 @@ function ConfirmarAusencia({ reserva, onCerrar, onRevisar }: {
   reserva: ReservaBarbero; onCerrar: () => void; onRevisar: () => void;
 }) {
   const fetcher = useFetcher<typeof action>();
-  const { search } = useLocation();
+  const { pathname, search } = useLocation();
   const pendiente = fetcher.state !== "idle";
   const error = fetcher.data?.error;
   return <Modal titulo="Marcar ausencia" onCerrar={onCerrar} pendiente={pendiente}>
@@ -222,7 +240,7 @@ function ConfirmarAusencia({ reserva, onCerrar, onRevisar }: {
       { etiqueta: "Fecha", valor: fechaReserva(reserva.fecha) },
       { etiqueta: "Horario", valor: `${reserva.hora_inicio} a ${reserva.hora_fin} · Buenos Aires` },
     ]} />
-    <fetcher.Form method="post" action={`/barbero/reservas/${reserva.id}${search}`} className="mt-6 space-y-5">
+    <fetcher.Form method="post" action={pathname + search} className="mt-6 space-y-5">
       <input type="hidden" name="accion" value="ausencia" />
       <input type="hidden" name="revision" value={reserva.revision} />
       {error ? <div>

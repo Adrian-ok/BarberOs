@@ -1,4 +1,6 @@
 import type { PoolClient } from 'pg';
+import type { Request } from 'express';
+import { z } from 'zod';
 import { pool } from '../../db/pool.js';
 import { AppError } from '../../utils/app-error.js';
 import type { FiltrosBarberos, JornadaBarbero } from './barberos.schemas.js';
@@ -30,6 +32,43 @@ interface HorarioLaboral {
 const selectBarbero = `SELECT b.id, b.usuario_id, b.nombre, u.email,
   (b.activo AND u.activo) AS activo FROM barberos b
   JOIN usuarios u ON u.id = b.usuario_id WHERE u.rol = 'barbero'`;
+
+export async function opcionesAgenda() {
+  const { rows } = await pool.query<{ id: string; nombre: string }>(`
+    SELECT b.id, b.nombre FROM barberos b JOIN usuarios u ON u.id = b.usuario_id
+    WHERE b.activo AND u.activo AND u.rol = 'barbero' ORDER BY lower(b.nombre), b.id
+  `);
+  return rows;
+}
+
+// El actor siempre es el de la sesión. El barbero del turno solo se elige en rutas administrativas.
+export async function barberoDeAgenda(req: Request, db: Pick<PoolClient, 'query'> = pool, escritura = false) {
+  const actor = req.usuario!;
+  const admin = actor.rol === 'administrador';
+  if (!admin && actor.rol !== 'barbero') throw new AppError('No tenés permiso para acceder.', 403);
+  const clave = admin ? req.params.barberoId : actor.id;
+  if (!z.uuid().safeParse(clave).success) throw new AppError('El barbero no está disponible.', 404);
+  if (escritura) {
+    const cuenta = await db.query('SELECT id FROM usuarios WHERE id = $1 AND activo AND rol = $2 FOR SHARE',
+      [actor.id, actor.rol]);
+    if (!cuenta.rowCount) throw new AppError('La cuenta ya no está habilitada.', 403);
+  }
+  const { rows } = await db.query<{ id: string }>(`
+    SELECT b.id FROM barberos b JOIN usuarios u ON u.id = b.usuario_id
+    WHERE ${admin ? 'b.id' : 'b.usuario_id'} = $1 AND b.activo AND u.activo AND u.rol = 'barbero'
+    ${escritura ? 'FOR SHARE OF u' : ''}
+  `, [clave]);
+  if (!rows[0]) throw new AppError('El barbero no está disponible.', 404);
+  return rows[0].id;
+}
+
+export async function bloquearClienteDeReserva(client: PoolClient, id: string, barbero: string) {
+  const cliente = await client.query(`
+    SELECT c.id FROM clientes c JOIN reservas r ON r.cliente_id = c.id
+    WHERE r.id = $1 AND r.barbero_id = $2 FOR UPDATE OF c
+  `, [id, barbero]);
+  if (!cliente.rowCount) throw new AppError('La reserva ya no está disponible.', 404);
+}
 
 async function transaccion<T>(operacion: (client: PoolClient) => Promise<T>, lectura = false): Promise<T> {
   const client = await pool.connect();
