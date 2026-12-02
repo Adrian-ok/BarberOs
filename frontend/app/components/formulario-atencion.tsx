@@ -98,7 +98,7 @@ export function FormularioAtencion({ reserva, servicios, onCerrar, onRevisar }: 
       </div> : null}
       <MedioPago disabled={pendiente} />
       {!puedeConfirmar ? <p className="text-sm text-neutral-600 dark:text-neutral-400">
-        Podés confirmar desde las {reserva.hora_inicio} del {reserva.fecha} (Buenos Aires).
+        Podés confirmar desde las {reserva.hora_inicio} del {reserva.fecha}.
       </p> : null}
       {error ? <div>
         <p ref={errorRef} role="alert" tabIndex={-1} className="text-sm text-red-700 outline-none dark:text-red-400">{error.message}</p>
@@ -179,7 +179,7 @@ export function FormularioAtencionSinReserva({ opciones, solicitud, destino, nom
   const servicioElegido = opciones.servicios.find((opcion) => opcion.id === servicio);
   const aviso = tipoMomento === "ahora" ? guardado.data?.aviso ?? opciones.aviso : null;
   const nombreCliente = tipoCliente === "ocasional" ? borrador.nombre : cliente?.nombre;
-  const momento = tipoMomento === "ahora" ? "Ahora" : `${fechaReserva(borrador.fecha)} · ${borrador.hora} (Buenos Aires)`;
+  const momento = tipoMomento === "ahora" ? "Ahora" : `${fechaReserva(borrador.fecha)} · ${borrador.hora}`;
   const medioPago = mediosPago.find(([valor]) => valor === borrador.medio_pago)?.[1];
 
   useEffect(() => { if (revisando) tituloRevision.current?.focus(); }, [revisando]);
@@ -282,7 +282,7 @@ export function FormularioAtencionSinReserva({ opciones, solicitud, destino, nom
               defaultValue={borrador.fecha} required error={campos?.["momento.fecha"]} />
             <Campo label="Hora" name="hora" type="time" defaultValue={borrador.hora} required error={campos?.["momento.hora"]} />
           </div>
-          <p className="text-sm text-neutral-600 dark:text-neutral-300">Hora de Buenos Aires. Podés cargar hoy o los seis días anteriores.</p>
+          <p className="text-sm text-neutral-600 dark:text-neutral-300">Podés cargar hoy o los seis días anteriores.</p>
         </div> : null}
       </fieldset>
       <div>

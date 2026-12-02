@@ -15,8 +15,8 @@ interface ReservaAtencion {
 
 export function revisionReservaBarbero(reserva: ReservaAtencion) {
   return JSON.stringify([reserva.id, reserva.cliente_id, reserva.barbero_id,
-    reserva.servicio_reservado_id, reserva.inicio.toISOString(), reserva.fin.toISOString(),
-    reserva.precio_referencia, reserva.estado]);
+  reserva.servicio_reservado_id, reserva.inicio.toISOString(), reserva.fin.toISOString(),
+  reserva.precio_referencia, reserva.estado]);
 }
 
 const uuid = (mensaje: string) => z.uuid(mensaje).transform((id) => id.toLowerCase());
@@ -67,7 +67,7 @@ async function guardarAtencionYCobro(client: PoolClient, datos: {
       precio_referencia, observacion, registrado_por, solicitud_id, fecha_atencion)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9, now())) RETURNING id
   `, [datos.reserva, datos.cliente, datos.barbero, datos.servicio, datos.referencia, datos.observacion,
-    datos.usuario, datos.solicitud ?? null, datos.fechaAtencion ?? null]);
+  datos.usuario, datos.solicitud ?? null, datos.fechaAtencion ?? null]);
   const id = atencion.rows[0]!.id;
   await client.query(`
     INSERT INTO cobros (atencion_id, importe, medio_pago, registrado_por, fecha)
@@ -237,7 +237,7 @@ export const registrarAtencionSinReserva: RequestHandler = async (req, res) => {
 
     const reloj = await relojAtencion(client, datos.momento);
     if (!reloj.valida) {
-      throw new AppError('Elegí una fecha de hoy o de los seis días anteriores, con una hora que ya haya pasado (Buenos Aires).', 400);
+      throw new AppError('Elegí una fecha de hoy o de los seis días anteriores, con una hora que ya haya pasado.', 400);
     }
     if (datos.momento.tipo === 'ahora') {
       const aviso = await avisoReservas(client, barbero, reloj.ahora);

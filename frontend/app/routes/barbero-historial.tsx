@@ -167,15 +167,14 @@ function Detalle({ atencion, volver, error }: {
 }) {
   const turno = atencion?.reserva_inicio && atencion.reserva_fin ? {
     etiqueta: "Horario del turno",
-    valor: `${fechaCorta(atencion.reserva_inicio)} a las ${hora(atencion.reserva_inicio)} – ${
-      atencion.reserva_inicio.slice(0, 10) === atencion.reserva_fin.slice(0, 10)
-        ? hora(atencion.reserva_fin) : `${fechaCorta(atencion.reserva_fin)} a las ${hora(atencion.reserva_fin)}`}`,
+    valor: `${fechaCorta(atencion.reserva_inicio)} a las ${hora(atencion.reserva_inicio)} – ${atencion.reserva_inicio.slice(0, 10) === atencion.reserva_fin.slice(0, 10)
+      ? hora(atencion.reserva_fin) : `${fechaCorta(atencion.reserva_fin)} a las ${hora(atencion.reserva_fin)}`}`,
   } : null;
   return <>
     <Link to={volver} className={`inline-flex pb-4 text-sm ${enlaceAuth}`}>Volver al historial</Link>
     {atencion ? <div className="mt-2 max-w-xl">
       <ResumenReserva filas={[
-        { etiqueta: "Fecha y hora de atención", valor: `${fechaCorta(atencion.fecha)} a las ${hora(atencion.fecha)} (Buenos Aires)` },
+        { etiqueta: "Fecha y hora de atención", valor: `${fechaCorta(atencion.fecha)} a las ${hora(atencion.fecha)}` },
         { etiqueta: "Cliente", valor: atencion.cliente },
         { etiqueta: "Servicio realizado", valor: atencion.servicio },
         { etiqueta: "Origen", valor: origenes[atencion.origen] },
