@@ -165,6 +165,12 @@ export interface PanelBarbero {
   cancelaciones: number;
 }
 
+export interface PanelAdmin extends Pick<PanelBarbero, "desde" | "hasta" | "atenciones" | "cobros"> {
+  barberosHabilitados: number;
+  reservas: Record<ComprobanteReserva["estado"], number>;
+  porBarbero: { id: string; nombre: string; atenciones: number; importe: string }[];
+}
+
 export interface ListadoReservas {
   reservas: ComprobanteReserva[];
   paginacion: ListadoUsuarios["paginacion"];

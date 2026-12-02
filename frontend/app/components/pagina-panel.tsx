@@ -8,6 +8,39 @@ export interface EnlacePanel {
   end?: boolean;
 }
 
+const periodos = [
+  { valor: "hoy", etiqueta: "Hoy" },
+  { valor: "semana", etiqueta: "Esta semana" },
+  { valor: "mes", etiqueta: "Este mes" },
+] as const;
+
+export function periodoDelPanel(request: Request) {
+  const valor = new URL(request.url).searchParams.get("periodo");
+  return periodos.find((opcion) => opcion.valor === valor)?.valor ?? "hoy";
+}
+
+export function SelectorPeriodo({ ruta, periodo }: { ruta: string; periodo: ReturnType<typeof periodoDelPanel> }) {
+  return <nav aria-label="Período del resumen" className="flex max-w-full flex-wrap gap-1 rounded-lg border border-neutral-200 p-1 dark:border-white/15">
+    {periodos.map(({ valor, etiqueta }) => <Link key={valor} preventScrollReset
+      to={valor === "hoy" ? ruta : `${ruta}?periodo=${valor}`}
+      aria-current={valor === periodo ? "true" : undefined}
+      className={`inline-flex min-h-11 items-center rounded-md px-2.5 text-sm font-medium sm:px-4 ${
+        valor === periodo ? "bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200"
+          : "hover:bg-neutral-100 dark:hover:bg-white/10"}`}>
+      {etiqueta}
+    </Link>)}
+  </nav>;
+}
+
+export function RangoPanel({ desde, hasta }: { desde: string; hasta: string }) {
+  const fechaCorta = (fecha: string) => fecha.split("-").reverse().join("/");
+  return <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400" aria-live="polite" aria-atomic="true">
+    <time dateTime={desde}>{fechaCorta(desde)}</time>
+    {hasta !== desde && <> al <time dateTime={hasta}>{fechaCorta(hasta)}</time></>}
+    {" · Buenos Aires"}
+  </p>;
+}
+
 export function PaginaPanel({ titulo, descripcion, ariaMenu, menu, children }: {
   titulo: string; descripcion?: string; ariaMenu: string; menu: EnlacePanel[]; children: ReactNode;
 }) {

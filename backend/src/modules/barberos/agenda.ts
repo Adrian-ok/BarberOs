@@ -107,6 +107,51 @@ export const consultarPanelBarbero: RequestHandler = async (req, res) => {
   });
 };
 
+export const consultarPanelAdmin: RequestHandler = async (req, res) => {
+  const { periodo } = filtrosPanel.parse(req.query);
+  const unidad = { hoy: 'day', semana: 'week', mes: 'month' }[periodo];
+  const { rows: [panel] } = await pool.query(`
+    WITH fechas AS (
+      SELECT date_trunc($1, statement_timestamp() AT TIME ZONE $2) AS desde
+    ), limites AS (
+      SELECT desde, desde + ('1 ' || $1)::interval AS siguiente FROM fechas
+    ), rango AS (
+      SELECT *, desde AT TIME ZONE $2 AS inicio, siguiente AT TIME ZONE $2 AS fin FROM limites
+    ), actividad AS (
+      SELECT a.barbero_id, a.reserva_id, c.importe, c.medio_pago
+      FROM atenciones a LEFT JOIN cobros c ON c.atencion_id = a.id CROSS JOIN rango r
+      WHERE a.fecha_atencion >= r.inicio AND a.fecha_atencion < r.fin
+    ), por_barbero AS (
+      SELECT b.id, b.nombre, count(*)::int AS atenciones, coalesce(sum(a.importe), 0) AS importe
+      FROM actividad a JOIN barberos b ON b.id = a.barbero_id GROUP BY b.id
+    )
+    SELECT to_char(r.desde, 'YYYY-MM-DD') AS desde,
+      to_char(r.siguiente - interval '1 day', 'YYYY-MM-DD') AS hasta,
+      (SELECT count(*)::int FROM barberos b JOIN usuarios u ON u.id = b.usuario_id
+       WHERE b.activo AND u.activo AND u.rol = 'barbero') AS "barberosHabilitados",
+      (SELECT json_build_object(
+        'total', count(*), 'conReserva', count(reserva_id), 'sinReserva', count(*) - count(reserva_id)
+      ) FROM actividad) AS atenciones,
+      (SELECT json_build_object(
+        'total', coalesce(sum(importe), 0)::text,
+        'efectivo', coalesce(sum(importe) FILTER (WHERE medio_pago = 'efectivo'), 0)::text,
+        'transferencia', coalesce(sum(importe) FILTER (WHERE medio_pago = 'transferencia'), 0)::text,
+        'tarjeta', coalesce(sum(importe) FILTER (WHERE medio_pago = 'tarjeta'), 0)::text
+      ) FROM actividad) AS cobros,
+      (SELECT json_build_object(
+        'confirmada', count(*) FILTER (WHERE estado = 'confirmada'),
+        'atendida', count(*) FILTER (WHERE estado = 'atendida'),
+        'ausente', count(*) FILTER (WHERE estado = 'ausente'),
+        'cancelada', count(*) FILTER (WHERE estado = 'cancelada')
+      ) FROM reservas t WHERE t.inicio >= r.inicio AND t.inicio < r.fin) AS reservas,
+      (SELECT coalesce(json_agg(json_build_object(
+        'id', id, 'nombre', nombre, 'atenciones', atenciones, 'importe', importe::text
+      ) ORDER BY importe DESC, lower(nombre), id), '[]') FROM por_barbero) AS "porBarbero"
+    FROM rango r
+  `, [unidad, zonaHoraria]);
+  res.json(panel);
+};
+
 export const consultarReservaBarbero: RequestHandler = async (req, res) => {
   const id = z.uuid().safeParse(req.params.id);
   const noDisponible = () => new AppError('La reserva ya no está disponible.', 404);

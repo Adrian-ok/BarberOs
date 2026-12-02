@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { autenticar, autorizarRoles } from '../../middlewares/auth.js';
 import { detalle, jornada, listar, servicios } from './barberos.controller.js';
-import { consultarAgenda, consultarReservaBarbero } from './agenda.js';
+import { consultarAgenda, consultarPanelAdmin, consultarReservaBarbero } from './agenda.js';
 import { opcionesAgenda, opcionesHistorial } from './barberos.service.js';
 import { detalleHistorialAtencion, exportarHistorialAtenciones, listarHistorialAtenciones } from './historial.js';
 import { opcionesAtencionSinReserva, registrarAtencion, registrarAtencionSinReserva } from './atenciones.js';
@@ -17,6 +17,7 @@ barberosRoutes.use((_req, res, next) => {
 });
 barberosRoutes.use(autenticar, autorizarRoles('administrador'));
 barberosRoutes.get('/', listar);
+barberosRoutes.get('/panel', consultarPanelAdmin);
 barberosRoutes.get('/opciones-agenda', async (_req, res) => { res.json(await opcionesAgenda()); });
 barberosRoutes.get('/opciones-historial', async (_req, res) => { res.json(await opcionesHistorial()); });
 barberosRoutes.get('/:barberoId/historial', listarHistorialAtenciones);

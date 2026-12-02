@@ -126,6 +126,15 @@ atención; los estados de las reservas siguen el inicio programado.
 `turno` es la reserva confirmada propia en curso o la próxima, incluso si
 queda fuera del período elegido. Es `null` si no hay ninguna.
 
+### Panel del administrador
+
+`GET /api/barberos/panel?periodo=hoy|semana|mes` requiere sesión de administrador
+y usa los mismos períodos y fechas de referencia que el panel del barbero.
+Devuelve `desde`, `hasta`, `atenciones`, `cobros`, `reservas` por estado (incluye
+canceladas), `porBarbero` por importe descendente y `barberosHabilitados` actuales.
+El desglose histórico incluye a los barberos actualmente inactivos si atendieron
+en el período. Los importes se devuelven como cadenas decimales en ARS.
+
 ### Agenda del administrador
 
 `GET /api/barberos/opciones-agenda` devuelve los barberos activos con cuenta habilitada

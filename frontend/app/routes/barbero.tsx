@@ -3,26 +3,20 @@ import type { Route } from "./+types/barbero";
 import { api, errorApi, type PanelBarbero } from "../lib/api.server";
 import { requerirRol } from "../lib/sesion.server";
 import { PaginaBarbero } from "../components/pagina-barbero";
+import { periodoDelPanel, RangoPanel, SelectorPeriodo } from "../components/pagina-panel";
 import { fechaReserva, precioReserva } from "../components/flujo-reserva";
 import { enlaceAuth } from "../components/pagina-auth";
 
-const periodos = [
-  { valor: "hoy", etiqueta: "Hoy" },
-  { valor: "semana", etiqueta: "Esta semana" },
-  { valor: "mes", etiqueta: "Este mes" },
-] as const;
 const textoSuave = "text-neutral-600 dark:text-neutral-400";
 const borde = "border-neutral-200 dark:border-white/15";
 const enlace = `inline-flex min-h-11 items-center text-sm ${enlaceAuth}`;
-const fechaCorta = (fecha: string) => `${fecha.slice(8, 10)}/${fecha.slice(5, 7)}/${fecha.slice(0, 4)}`;
 
 export function meta() { return [{ title: "Panel del barbero — BarberOs" }]; }
 export const headers: Route.HeadersFunction = () => ({ "Cache-Control": "no-store" });
 
 export async function loader({ request }: Route.LoaderArgs) {
   await requerirRol(request, "barbero");
-  const valor = new URL(request.url).searchParams.get("periodo");
-  const periodo = periodos.find((opcion) => opcion.valor === valor)?.valor ?? "hoy";
+  const periodo = periodoDelPanel(request);
   const response = await api(request, `/barbero/panel?periodo=${periodo}`);
   if (!response.ok) {
     return data({ periodo, panel: null, error: (await errorApi(response)).message }, { status: response.status });
@@ -39,22 +33,9 @@ export default function Barbero({ loaderData }: Route.ComponentProps) {
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div>
           <h2 id="resumen-actividad" className="text-xl font-semibold tracking-tight">Resumen de actividad</h2>
-          <p className={`mt-1 text-sm ${textoSuave}`} aria-live="polite" aria-atomic="true">
-            {panel ? <><time dateTime={panel.desde}>{fechaCorta(panel.desde)}</time>
-              {panel.hasta !== panel.desde ? <> al <time dateTime={panel.hasta}>{fechaCorta(panel.hasta)}</time></> : null}
-              {" · Buenos Aires"}</> : null}
-          </p>
+          {panel && <RangoPanel desde={panel.desde} hasta={panel.hasta} />}
         </div>
-        <nav aria-label="Período del resumen" className={`flex max-w-full flex-wrap gap-1 rounded-lg border p-1 ${borde}`}>
-          {periodos.map(({ valor, etiqueta }) => <Link key={valor} preventScrollReset
-            to={valor === "hoy" ? "/barbero" : `/barbero?periodo=${valor}`}
-            aria-current={valor === periodo ? "true" : undefined}
-            className={`inline-flex min-h-11 items-center rounded-md px-2.5 text-sm font-medium sm:px-4 ${
-              valor === periodo ? "bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200"
-                : "hover:bg-neutral-100 dark:hover:bg-white/10"}`}>
-            {etiqueta}
-          </Link>)}
-        </nav>
+        <SelectorPeriodo ruta="/barbero" periodo={periodo} />
       </div>
       {panel ? <ResumenActividad panel={panel} /> : <div className={`mt-5 rounded-lg border p-4 ${borde}`}>
         <p role="alert">{error}</p>

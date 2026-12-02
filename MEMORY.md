@@ -3,8 +3,7 @@
 - React Router 8 SSR + Vite + Tailwind; Express 5 + TypeScript + `pg`: auth, administración y reservas.
 - Base local `barber_os`: migraciones 001–008 aplicadas; `bloqueos_agenda` conserva el período original y cuándo se levantó.
 - `/admin/agenda`: hoy/día, un barbero activo por vez, sin selección inicial. «Hoy» redirige a la ruta pública, nunca al `pathname` interno `.data`; verificado en Día y Semana conservando el barbero. Detalle y cuatro acciones compartidos con el barbero, con el administrador como actor.
-- Usuarios/servicios: gestión en modales y filtros; Barberos: ficha, servicios habilitados y jornada por día.
-- Menú barbero: Panel, Agenda, Historial y Mi cuenta; logout solo en Mi cuenta.
+- Usuarios/servicios: gestión en modales y filtros; Barberos: ficha, servicios y jornada por día. Menú barbero: Panel, Agenda, Historial y Mi cuenta; logout en Mi cuenta.
 - Reservas: alta/reprogramación/cancelación transaccionales, comprobante, historial y detalle; sin correo. Barbero: «Ver reserva» incluye teléfono/correo del cliente como enlaces tel:/mailto: debajo del nombre; solo detalle propio, sin exponerlos en la agenda.
 ## Decisiones (y por qué)
 - Alta y atención sin turno desde ambas agendas: la personal usa el barbero de sesión; la administrativa fija el barbero activo de la ruta y registra al administrador como autor. Reserva solo para cliente activo («Ir a Usuarios» si no aparece); atención también admite ocasional. Reintentos de atención con igual actor/solicitud pero distinto barbero: 409.
@@ -45,6 +44,7 @@
 - Contacto: tipos/build, API y navegador a 320px; permisos, enlaces y orden comprobados. Atención sin reserva: tipos/build, 35 solicitudes API (incluye reintentos simultáneos, reversión y cierre con reserva) y navegador a 320px para alta actual y anterior. Datos de prueba retirados.
 - Historial personal y `/admin/historial` comparten filtros (fecha inclusiva Buenos Aires, cliente y origen), orden fecha/ID descendente y detalle de lectura. Admin elige un barbero, incluso inactivo; cambiarlo conserva filtros y reinicia página. Excel completo por selección; verificados 21 filas frente a 3 páginas, permisos, inactivo simulado y navegación a 320px.
 - Panel del barbero: un turno propio en curso o próximo (aunque sea otro día); Hoy/Semana/Mes en Buenos Aires. Origen y cobros por fecha de atención, ausencias/cancelaciones por inicio previsto. Tipos/build, 13 solicitudes API, límites con reloj controlado y navegador a 320px/escritorio.
+- `/admin` y `GET /api/barberos/panel`: ingresos por fecha efectiva y por barbero (incluye inactivos históricos); tarjeta sin canceladas, anillo con todos los estados; habilitados hoy según ficha y cuenta. Verificados permisos, sumas, límites, importe cero, 320px/escritorio, temas, período vacío y reintento.
 - No hay exclusión SQL de solapes: respetar bloqueos. Escapar %, _ y barra inversa en ILIKE y contar/paginar en la misma instantánea. Validar redirectTo normalizado, sin `.data`/`_routes`. API en `backend/README.md`.
 ## Pendiente
-- Administración: bloqueos de agendas ajenas, corrección de cobros e ingresos. Pendientes correo, recuperación/verificación de email, cambio de clave autogestionado y refresh token.
+- Administración: bloqueos de agendas ajenas y corrección de cobros. Pendientes correo, recuperación/verificación de email, cambio de clave autogestionado y refresh token.
