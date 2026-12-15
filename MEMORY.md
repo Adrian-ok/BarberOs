@@ -9,7 +9,7 @@
 - Alta y atención sin turno desde ambas agendas: la personal usa el barbero de sesión; la administrativa fija el barbero activo de la ruta y registra al administrador como autor. Reserva solo para cliente activo («Ir a Usuarios» si no aparece); atención también admite ocasional. Reintentos de atención con igual actor/solicitud pero distinto barbero: 409.
 - Registro público solo cliente; luego login con email precargado, sin sesión automática.
 - JWT HS256 en cookie HttpOnly `barberos_sesion`, SameSite=Lax; Secure/HTTPS en producción; 1 o 7 días.
-- Contraseña: mínimo 8 caracteres, mayúscula y símbolo; máximo 72 bytes UTF-8 (bcrypt, 10 rondas).
+- Contraseña: mínimo 8 caracteres, mayúscula y símbolo; máximo 72 bytes UTF-8 (bcrypt, 10 rondas). `Campo` centraliza el botón mostrar/ocultar: inicia oculto y conserva el valor. Verificado en login, registro, alta y cambio de clave administrativos.
 - Backend consulta rol/estado actuales; ficha de barbero inactiva también bloquea acceso.
 - Loaders/actions reenvían Cookie/Set-Cookie; `VITE_API_URL` default `http://localhost:3000`. JWT nunca en localStorage.
 - Paneles `/cliente|barbero|admin`, `/cuenta` común; sin sesión → login, rol incorrecto → su panel.

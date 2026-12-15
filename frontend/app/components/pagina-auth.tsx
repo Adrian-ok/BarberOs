@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, ReactNode } from "react";
+import { useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { Link } from "react-router";
 import { BotonTema } from "./boton-tema";
 
@@ -23,15 +23,32 @@ export function PaginaAuth({ titulo, descripcion, children }: {
   );
 }
 
-export function Campo({ label, error, ayuda, name, ...props }: InputHTMLAttributes<HTMLInputElement> & {
+export function Campo({ label, error, ayuda, name, type, ...props }: InputHTMLAttributes<HTMLInputElement> & {
   name: string; label: string; error?: string; ayuda?: string;
 }) {
+  const [visible, setVisible] = useState(false);
+  const esClave = type === "password";
+  const accion = visible ? "Ocultar contraseña" : "Mostrar contraseña";
   const descripcion = [ayuda ? `${name}-ayuda` : "", error ? `${name}-error` : ""].filter(Boolean).join(" ");
   return (
     <div>
       <label htmlFor={name} className="mb-2 block text-sm font-medium">{label}</label>
-      <input {...props} id={name} name={name} aria-invalid={Boolean(error)} aria-describedby={descripcion || undefined}
-        className="w-full rounded-xl border border-neutral-300 bg-white px-4 py-3 text-base outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-700/20 aria-invalid:border-red-600 dark:border-white/20 dark:bg-gray-950 dark:focus:border-blue-400 dark:focus:ring-blue-400/20" />
+      <div className="relative">
+        <input {...props} id={name} name={name} type={esClave && visible ? "text" : type}
+          aria-invalid={Boolean(error)} aria-describedby={descripcion || undefined}
+          className={`w-full rounded-xl border border-neutral-300 bg-white py-3 pl-4 text-base outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-700/20 aria-invalid:border-red-600 dark:border-white/20 dark:bg-gray-950 dark:focus:border-blue-400 dark:focus:ring-blue-400/20 ${esClave ? "pr-12 [&::-ms-reveal]:hidden" : "pr-4"}`} />
+        {esClave && (
+          <button type="button" aria-label={accion} title={accion} aria-controls={name}
+            onClick={() => setVisible(anterior => !anterior)}
+            className="absolute inset-y-1 right-1 flex w-11 items-center justify-center rounded-lg text-neutral-600 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-blue-700 dark:text-neutral-400 dark:hover:text-white dark:focus-visible:outline-blue-400">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+              {visible && <path d="m3 3 18 18" />}
+            </svg>
+          </button>
+        )}
+      </div>
       {ayuda ? <p id={`${name}-ayuda`} className="mt-2 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">{ayuda}</p> : null}
       {error ? <p id={`${name}-error`} className="mt-2 text-sm text-red-700 dark:text-red-400">{error}</p> : null}
     </div>
