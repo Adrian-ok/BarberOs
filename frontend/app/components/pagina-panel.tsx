@@ -46,8 +46,7 @@ export function SelectorPeriodo({ ruta, filtros, fechas }: {
         {periodos.map(({ valor, etiqueta }) => <Link key={valor} preventScrollReset
           to={urlPanel(ruta, { periodo: valor, fecha })}
           aria-current={valor === periodo ? "true" : undefined}
-          className={`inline-flex min-h-11 items-center rounded-md px-2.5 text-sm font-medium sm:px-4 ${
-            valor === periodo ? "bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200"
+          className={`inline-flex min-h-11 items-center rounded-md px-2.5 text-sm font-medium sm:px-4 ${valor === periodo ? "bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200"
               : "hover:bg-neutral-100 dark:hover:bg-white/10"}`}>
           {etiqueta}
         </Link>)}
@@ -78,7 +77,7 @@ function RangoPanel({ desde, hasta }: { desde: string; hasta: string }) {
   return <p className="mt-2 text-sm tabular-nums text-neutral-600 dark:text-neutral-400" aria-live="polite" aria-atomic="true">
     <time dateTime={desde}>{fechaCorta(desde)}</time>
     {hasta !== desde && <> al <time dateTime={hasta}>{fechaCorta(hasta)}</time></>}
-    {" · Buenos Aires"}
+    {" · "}
   </p>;
 }
 

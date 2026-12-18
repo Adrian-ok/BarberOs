@@ -76,7 +76,7 @@ function Listado({ ruta, admin, atenciones, paginacion, filtros, error }: Listad
   const hayFiltros = Object.values(filtros).some(Boolean);
   return <>
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <p className={textoSuave}>{admin ? "Servicios realizados y cobros del barbero seleccionado." : "Consultá tus servicios realizados y sus cobros."} Horarios de Buenos Aires.</p>
+      <p className={textoSuave}>{admin ? "Servicios realizados y cobros del barbero seleccionado." : "Consultá tus servicios realizados y sus cobros."}</p>
       {!error ? <a className={`${botonSecundario} text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950`}
         href={urlHistorial(ruta, filtros, 1, "exportar")}>Exportar a Excel</a> : null}
     </div>

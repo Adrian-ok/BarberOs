@@ -9,8 +9,10 @@ import "./calendario-agenda.css";
 
 const localizer = luxonLocalizer(DateTime, { firstDayOfWeek: 1 });
 const EnlaceReserva = createContext({ ruta: "/barbero/reservas", filtros: "" });
-const etiquetas = { confirmada: "Confirmada", atendida: "Atendida", ausente: "Ausente",
-  libre: "Sin reserva", fuera: "Fuera de jornada", bloqueada: "Bloqueada" };
+const etiquetas = {
+  confirmada: "Confirmada", atendida: "Atendida", ausente: "Ausente",
+  libre: "Sin reserva", fuera: "Fuera de jornada", bloqueada: "Bloqueada"
+};
 type Turno = AgendaBarbero["turnos"][number];
 interface Bloque {
   start: Date; end: Date; tipo: keyof typeof etiquetas; horario: string; turno?: Turno;
@@ -30,9 +32,11 @@ function bloquesAgenda(agenda: AgendaBarbero) {
         fin: b.fin < `${fecha}T20:00` ? b.fin.slice(11) : "20:00",
       }));
     function agregar(inicio: string, fin: string, tipo: Bloque["tipo"], turno?: Turno) {
-      // La API ya devuelve horas de pared de Buenos Aires. La grilla usa ese mismo reloj.
-      bloques.push({ start: new Date(`${fecha}T${inicio}`), end: new Date(`${fecha}T${fin}`),
-        tipo, turno, horario: `${inicio}–${fin}` });
+      // La API ya devuelve horas de pared. La grilla usa ese mismo reloj.
+      bloques.push({
+        start: new Date(`${fecha}T${inicio}`), end: new Date(`${fecha}T${fin}`),
+        tipo, turno, horario: `${inicio}–${fin}`
+      });
     }
     for (const turno of turnos) agregar(turno.inicio, turno.fin, turno.estado, turno);
     // Un turno conserva su lugar aunque luego se edite la jornada semanal.
@@ -91,12 +95,12 @@ export function CalendarioAgenda({ agenda, rutaReservas = "/barbero/reservas" }:
       tabIndex={semanal ? 0 : undefined} className={`agenda-grilla ${semanal ? "agenda-semana" : "agenda-dia"}`}>
       <EnlaceReserva.Provider value={{ ruta: rutaReservas, filtros }}>
         <Calendar<Bloque> localizer={localizer} culture="es-AR" toolbar={false}
-        views={["day", "week"]} view={semanal ? "week" : "day"} date={fecha}
-        min={new Date(`${agenda.fecha}T08:00`)} max={new Date(`${agenda.fecha}T20:00`)}
-        getNow={() => DateTime.now().setZone(agenda.zonaHoraria).setZone("local", { keepLocalTime: true }).toJSDate()}
-        step={15} timeslots={4} events={bloquesAgenda(agenda)} enableAutoScroll={false}
-        dayLayoutAlgorithm={distribuir} components={{ eventWrapper: BloqueLectura }}
-        getDrilldownView={() => null} formats={{ timeGutterFormat: "HH:mm", dayFormat: "ccc d" }} />
+          views={["day", "week"]} view={semanal ? "week" : "day"} date={fecha}
+          min={new Date(`${agenda.fecha}T08:00`)} max={new Date(`${agenda.fecha}T20:00`)}
+          getNow={() => DateTime.now().setZone(agenda.zonaHoraria).setZone("local", { keepLocalTime: true }).toJSDate()}
+          step={15} timeslots={4} events={bloquesAgenda(agenda)} enableAutoScroll={false}
+          dayLayoutAlgorithm={distribuir} components={{ eventWrapper: BloqueLectura }}
+          getDrilldownView={() => null} formats={{ timeGutterFormat: "HH:mm", dayFormat: "ccc d" }} />
       </EnlaceReserva.Provider>
     </div>
     <ul aria-label="Estados de la agenda" className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs">
