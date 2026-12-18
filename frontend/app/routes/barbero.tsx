@@ -3,7 +3,7 @@ import type { Route } from "./+types/barbero";
 import { api, errorApi, type PanelBarbero } from "../lib/api.server";
 import { requerirRol } from "../lib/sesion.server";
 import { PaginaBarbero } from "../components/pagina-barbero";
-import { periodoDelPanel, RangoPanel, SelectorPeriodo } from "../components/pagina-panel";
+import { filtrosDelPanel, SelectorPeriodo, urlPanel } from "../components/pagina-panel";
 import { fechaReserva, precioReserva } from "../components/flujo-reserva";
 import { enlaceAuth } from "../components/pagina-auth";
 
@@ -16,27 +16,22 @@ export const headers: Route.HeadersFunction = () => ({ "Cache-Control": "no-stor
 
 export async function loader({ request }: Route.LoaderArgs) {
   await requerirRol(request, "barbero");
-  const periodo = periodoDelPanel(request);
-  const response = await api(request, `/barbero/panel?periodo=${periodo}`);
+  const filtros = filtrosDelPanel(request);
+  const response = await api(request, urlPanel("/barbero/panel", filtros));
   if (!response.ok) {
-    return data({ periodo, panel: null, error: (await errorApi(response)).message }, { status: response.status });
+    return data({ filtros, panel: null, error: (await errorApi(response)).message }, { status: response.status });
   }
-  return { periodo, panel: await response.json() as PanelBarbero, error: null };
+  return { filtros, panel: await response.json() as PanelBarbero, error: null };
 }
 
 export default function Barbero({ loaderData }: Route.ComponentProps) {
-  const { panel, periodo, error } = loaderData;
+  const { panel, filtros, error } = loaderData;
   const revalidator = useRevalidator();
   return <PaginaBarbero titulo="Panel del barbero">
     {panel ? <TurnoDestacado turno={panel.turno} /> : null}
     <section aria-labelledby="resumen-actividad" className="mt-8 first:mt-0">
-      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div>
-          <h2 id="resumen-actividad" className="text-xl font-semibold tracking-tight">Resumen de actividad</h2>
-          {panel && <RangoPanel desde={panel.desde} hasta={panel.hasta} />}
-        </div>
-        <SelectorPeriodo ruta="/barbero" periodo={periodo} />
-      </div>
+      <h2 id="resumen-actividad" className="text-xl font-semibold tracking-tight">Resumen de actividad</h2>
+      <SelectorPeriodo ruta="/barbero" filtros={filtros} fechas={panel} />
       {panel ? <ResumenActividad panel={panel} /> : <div className={`mt-5 rounded-lg border p-4 ${borde}`}>
         <p role="alert">{error}</p>
         <button type="button" className={enlace} disabled={revalidator.state !== "idle"}

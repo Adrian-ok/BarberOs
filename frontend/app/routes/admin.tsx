@@ -2,7 +2,7 @@ import { data, useRevalidator } from "react-router";
 import type { Route } from "./+types/admin";
 import { requerirRol } from "../lib/sesion.server";
 import { PaginaAdmin } from "../components/pagina-admin";
-import { periodoDelPanel, RangoPanel, SelectorPeriodo } from "../components/pagina-panel";
+import { filtrosDelPanel, SelectorPeriodo, urlPanel } from "../components/pagina-panel";
 import { api, errorApi, type PanelAdmin } from "../lib/api.server";
 import { precioReserva } from "../components/flujo-reserva";
 
@@ -15,24 +15,21 @@ export function meta() { return [{ title: "Administración — BarberOs" }]; }
 export const headers: Route.HeadersFunction = () => ({ "Cache-Control": "no-store" });
 export async function loader({ request }: Route.LoaderArgs) {
   await requerirRol(request, "administrador");
-  const periodo = periodoDelPanel(request);
-  const respuesta = await api(request, `/barberos/panel?periodo=${periodo}`);
+  const filtros = filtrosDelPanel(request);
+  const respuesta = await api(request, urlPanel("/barberos/panel", filtros));
   if (!respuesta.ok) {
-    return data({ periodo, panel: null, error: (await errorApi(respuesta)).message }, { status: respuesta.status });
+    return data({ filtros, panel: null, error: (await errorApi(respuesta)).message }, { status: respuesta.status });
   }
-  return { periodo, panel: await respuesta.json() as PanelAdmin, error: null };
+  return { filtros, panel: await respuesta.json() as PanelAdmin, error: null };
 }
 
 export default function Admin({ loaderData }: Route.ComponentProps) {
-  const { periodo, panel, error } = loaderData;
+  const { filtros, panel, error } = loaderData;
   const revalidator = useRevalidator();
   return <PaginaAdmin titulo="Panel de administración">
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <h2 className="text-xl font-semibold tracking-tight">Resumen general de la barbería</h2>
-      <SelectorPeriodo ruta="/admin" periodo={periodo} />
-    </div>
+    <h2 className="text-xl font-semibold tracking-tight">Resumen general de la barbería</h2>
+    <SelectorPeriodo ruta="/admin" filtros={filtros} fechas={panel} />
     {panel ? <>
-      <RangoPanel desde={panel.desde} hasta={panel.hasta} />
       <Indicadores panel={panel} />
       <div className="mt-8 grid gap-x-10 gap-y-8 lg:grid-cols-2">
         <IngresosPorBarbero filas={panel.porBarbero} />

@@ -153,9 +153,14 @@ export interface PreviaBloqueo {
   reservas: { id: string; inicio: string; fin: string; cliente: string; servicio: string }[];
 }
 
-export interface PanelBarbero {
+export interface FechasPanel {
   desde: string;
   hasta: string;
+  anterior: string | null;
+  siguiente: string | null;
+}
+
+export interface PanelBarbero extends FechasPanel {
   turno: (Pick<AgendaBarbero["turnos"][number], "id" | "fecha" | "inicio" | "fin" | "cliente" | "servicio"> & {
     enCurso: boolean;
   }) | null;
@@ -165,7 +170,7 @@ export interface PanelBarbero {
   cancelaciones: number;
 }
 
-export interface PanelAdmin extends Pick<PanelBarbero, "desde" | "hasta" | "atenciones" | "cobros"> {
+export interface PanelAdmin extends FechasPanel, Pick<PanelBarbero, "atenciones" | "cobros"> {
   barberosHabilitados: number;
   reservas: Record<ComprobanteReserva["estado"], number>;
   porBarbero: { id: string; nombre: string; atenciones: number; importe: string }[];

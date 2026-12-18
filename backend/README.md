@@ -117,8 +117,12 @@ El cambio administrativo de contraseña tampoco revoca sesiones existentes.
 ### Panel del barbero
 
 `GET /api/barbero/panel?periodo=hoy|semana|mes` requiere sesión de barbero.
-Por defecto consulta hoy; la semana va de lunes a domingo y el mes es el actual. Devuelve `desde` y `hasta` inclusivos, `atenciones` (total, con
-reserva y sin reserva), `cobros` (total y por medio de pago, como importes
+`fecha` (opcional, `YYYY-MM-DD`) indica el día de referencia en Buenos Aires;
+por defecto es hoy y no admite fechas futuras. `periodo=hoy` consulta un día;
+la semana va de lunes a domingo y el mes va del primer al último día.
+Devuelve `desde` y `hasta` inclusivos y las fechas de referencia `anterior` y
+`siguiente` (`null` cuando no se puede navegar en esa dirección). También
+devuelve `atenciones` (total, con reserva y sin reserva), `cobros` (total y por medio de pago, como importes
 decimales en ARS), `ausencias` y `cancelaciones`. Los cobros siguen la fecha de
 atención; los estados de las reservas siguen el inicio programado.
 
@@ -129,7 +133,7 @@ queda fuera del período elegido. Es `null` si no hay ninguna.
 
 `GET /api/barberos/panel?periodo=hoy|semana|mes` requiere sesión de administrador
 y usa los mismos períodos y fechas de referencia que el panel del barbero.
-Devuelve `desde`, `hasta`, `atenciones`, `cobros`, `reservas` por estado (incluye
+Devuelve `desde`, `hasta`, `anterior`, `siguiente`, `atenciones`, `cobros`, `reservas` por estado (incluye
 canceladas), `porBarbero` por importe descendente y `barberosHabilitados` actuales.
 El desglose histórico incluye a los barberos actualmente inactivos si atendieron
 en el período. Los importes se devuelven como cadenas decimales en ARS.

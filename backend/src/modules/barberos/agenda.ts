@@ -12,12 +12,41 @@ const filtros = z.strictObject({
 });
 
 const filtrosPanel = z.strictObject({
-  periodo: z.enum(['hoy', 'semana', 'mes'], 'Elegí Hoy, Esta semana o Este mes.').default('hoy'),
+  periodo: z.enum(['hoy', 'semana', 'mes'], 'Elegí Día, Semana o Mes.').default('hoy'),
+  fecha: filtros.shape.fecha,
 });
 
-interface ResumenPanel {
+function consultarRangoPanel(query: unknown) {
+  const { periodo, fecha } = filtrosPanel.parse(query);
+  const ahora = new Date();
+  const hoy = fechaHoy(ahora);
+  if (fecha && fecha > hoy) throw new AppError('Elegí una fecha de hoy o anterior.', 400);
+  const unidad = { hoy: 'day', semana: 'week', mes: 'month' }[periodo];
+  return { ahora, parametros: [unidad, zonaHoraria, fecha ?? hoy, hoy] };
+}
+
+const rangoPanelSql = `
+  fechas AS (
+    SELECT date_trunc($1, $3::date::timestamp) AS desde, ('1 ' || $1)::interval AS paso
+  ), rango AS (
+    SELECT desde, desde - paso AS anterior, desde + paso AS siguiente,
+      desde AT TIME ZONE $2 AS inicio, (desde + paso) AT TIME ZONE $2 AS fin
+    FROM fechas
+  )
+`;
+
+const columnasRangoPanel = `
+  to_char(r.desde, 'YYYY-MM-DD') AS desde,
+  to_char(r.siguiente - interval '1 day', 'YYYY-MM-DD') AS hasta,
+  CASE WHEN r.anterior >= date '0001-01-01' THEN to_char(r.anterior, 'YYYY-MM-DD') END AS anterior,
+  CASE WHEN r.siguiente <= $4::date THEN to_char(r.siguiente, 'YYYY-MM-DD') END AS siguiente
+`;
+
+interface ResumenPanelBarbero {
   desde: string;
   hasta: string;
+  anterior: string | null;
+  siguiente: string | null;
   turno: {
     id: string; enCurso: boolean; fecha: string; inicio: string; fin: string; cliente: string; servicio: string;
   } | null;
@@ -32,36 +61,11 @@ interface ResumenPanel {
 }
 
 export const consultarPanelBarbero: RequestHandler = async (req, res) => {
-  const { periodo } = filtrosPanel.parse(req.query);
-  // Un solo reloj y una sola instantánea para los límites, el turno y los indicadores.
-  const { rows: [resumen] } = await pool.query<ResumenPanel>(`
-    WITH contexto AS (
-      SELECT id AS barbero_id, statement_timestamp() AS ahora,
-        (statement_timestamp() AT TIME ZONE $2)::date AS hoy
-      FROM barberos WHERE usuario_id = $1 AND activo
-    ), fechas AS (
-      SELECT *,
-        CASE $3
-          WHEN 'semana' THEN date_trunc('week', hoy::timestamp)::date
-          WHEN 'mes' THEN date_trunc('month', hoy::timestamp)::date
-          ELSE hoy
-        END AS desde
-      FROM contexto
-    ), periodo AS (
-      SELECT *, (desde + CASE $3
-        WHEN 'semana' THEN interval '1 week'
-        WHEN 'mes' THEN interval '1 month'
-        ELSE interval '1 day'
-      END)::date AS siguiente
-      FROM fechas
-    ), limites AS (
-      SELECT *, desde::timestamp AT TIME ZONE $2 AS inicio_periodo,
-        siguiente::timestamp AT TIME ZONE $2 AS fin_periodo
-      FROM periodo
-    )
-    SELECT to_char(l.desde, 'YYYY-MM-DD') AS desde,
-      to_char(l.siguiente - 1, 'YYYY-MM-DD') AS hasta, t.turno, a.*, estados.*
-    FROM limites l
+  const { ahora, parametros } = consultarRangoPanel(req.query);
+  const { rows: [resumen] } = await pool.query<ResumenPanelBarbero>(`
+    WITH ${rangoPanelSql}
+    SELECT ${columnasRangoPanel}, t.turno, a.*, estados.*
+    FROM rango r CROSS JOIN barberos b
     CROSS JOIN LATERAL (
       SELECT count(*) FILTER (WHERE a.reserva_id IS NOT NULL)::int AS "conReserva",
         count(*) FILTER (WHERE a.reserva_id IS NULL)::int AS "sinReserva",
@@ -70,37 +74,37 @@ export const consultarPanelBarbero: RequestHandler = async (req, res) => {
         coalesce(sum(c.importe) FILTER (WHERE c.medio_pago = 'transferencia'), 0.00)::text AS transferencia,
         coalesce(sum(c.importe) FILTER (WHERE c.medio_pago = 'tarjeta'), 0.00)::text AS tarjeta
       FROM atenciones a LEFT JOIN cobros c ON c.atencion_id = a.id
-      WHERE a.barbero_id = l.barbero_id AND a.fecha_atencion >= l.inicio_periodo
-        AND a.fecha_atencion < l.fin_periodo
+      WHERE a.barbero_id = b.id AND a.fecha_atencion >= r.inicio AND a.fecha_atencion < r.fin
     ) a
     CROSS JOIN LATERAL (
       SELECT count(*) FILTER (WHERE estado = 'ausente')::int AS ausencias,
         count(*) FILTER (WHERE estado = 'cancelada')::int AS cancelaciones
       FROM reservas
-      WHERE barbero_id = l.barbero_id AND estado IN ('ausente', 'cancelada')
-        AND inicio >= l.inicio_periodo AND inicio < l.fin_periodo
+      WHERE barbero_id = b.id AND estado IN ('ausente', 'cancelada')
+        AND inicio >= r.inicio AND inicio < r.fin
     ) estados
     LEFT JOIN LATERAL (
       SELECT json_build_object(
-        'id', r.id, 'enCurso', r.inicio <= l.ahora,
-        'fecha', to_char(r.inicio AT TIME ZONE $2, 'YYYY-MM-DD'),
-        'inicio', to_char(r.inicio AT TIME ZONE $2, 'HH24:MI'),
-        'fin', to_char(r.fin AT TIME ZONE $2, 'HH24:MI'),
+        'id', reserva.id, 'enCurso', reserva.inicio <= $6::timestamptz,
+        'fecha', to_char(reserva.inicio AT TIME ZONE $2, 'YYYY-MM-DD'),
+        'inicio', to_char(reserva.inicio AT TIME ZONE $2, 'HH24:MI'),
+        'fin', to_char(reserva.fin AT TIME ZONE $2, 'HH24:MI'),
         'cliente', c.nombre, 'servicio', s.nombre
       ) AS turno
-      FROM reservas r JOIN clientes c ON c.id = r.cliente_id
-      JOIN servicios s ON s.id = r.servicio_reservado_id
-      WHERE r.barbero_id = l.barbero_id AND r.estado = 'confirmada' AND r.fin > l.ahora
-      ORDER BY r.inicio, r.id
+      FROM reservas reserva JOIN clientes c ON c.id = reserva.cliente_id
+      JOIN servicios s ON s.id = reserva.servicio_reservado_id
+      WHERE reserva.barbero_id = b.id AND reserva.estado = 'confirmada' AND reserva.fin > $6::timestamptz
+      ORDER BY reserva.inicio, reserva.id
       LIMIT 1
     ) t ON true
-  `, [req.usuario!.id, zonaHoraria, periodo]);
+    WHERE b.usuario_id = $5 AND b.activo
+  `, [...parametros, req.usuario!.id, ahora]);
   if (!resumen) throw new AppError('El barbero ya no está habilitado.', 403);
 
-  const { desde, hasta, turno, conReserva, sinReserva, importe,
+  const { desde, hasta, anterior, siguiente, turno, conReserva, sinReserva, importe,
     efectivo, transferencia, tarjeta, ausencias, cancelaciones } = resumen;
   res.json({
-    desde, hasta, turno,
+    desde, hasta, anterior, siguiente, turno,
     atenciones: { total: conReserva + sinReserva, conReserva, sinReserva },
     cobros: { total: importe, efectivo, transferencia, tarjeta },
     ausencias, cancelaciones,
@@ -108,16 +112,9 @@ export const consultarPanelBarbero: RequestHandler = async (req, res) => {
 };
 
 export const consultarPanelAdmin: RequestHandler = async (req, res) => {
-  const { periodo } = filtrosPanel.parse(req.query);
-  const unidad = { hoy: 'day', semana: 'week', mes: 'month' }[periodo];
+  const { parametros } = consultarRangoPanel(req.query);
   const { rows: [panel] } = await pool.query(`
-    WITH fechas AS (
-      SELECT date_trunc($1, statement_timestamp() AT TIME ZONE $2) AS desde
-    ), limites AS (
-      SELECT desde, desde + ('1 ' || $1)::interval AS siguiente FROM fechas
-    ), rango AS (
-      SELECT *, desde AT TIME ZONE $2 AS inicio, siguiente AT TIME ZONE $2 AS fin FROM limites
-    ), actividad AS (
+    WITH ${rangoPanelSql}, actividad AS (
       SELECT a.barbero_id, a.reserva_id, c.importe, c.medio_pago
       FROM atenciones a LEFT JOIN cobros c ON c.atencion_id = a.id CROSS JOIN rango r
       WHERE a.fecha_atencion >= r.inicio AND a.fecha_atencion < r.fin
@@ -125,8 +122,7 @@ export const consultarPanelAdmin: RequestHandler = async (req, res) => {
       SELECT b.id, b.nombre, count(*)::int AS atenciones, coalesce(sum(a.importe), 0) AS importe
       FROM actividad a JOIN barberos b ON b.id = a.barbero_id GROUP BY b.id
     )
-    SELECT to_char(r.desde, 'YYYY-MM-DD') AS desde,
-      to_char(r.siguiente - interval '1 day', 'YYYY-MM-DD') AS hasta,
+    SELECT ${columnasRangoPanel},
       (SELECT count(*)::int FROM barberos b JOIN usuarios u ON u.id = b.usuario_id
        WHERE b.activo AND u.activo AND u.rol = 'barbero') AS "barberosHabilitados",
       (SELECT json_build_object(
@@ -148,7 +144,7 @@ export const consultarPanelAdmin: RequestHandler = async (req, res) => {
         'id', id, 'nombre', nombre, 'atenciones', atenciones, 'importe', importe::text
       ) ORDER BY importe DESC, lower(nombre), id), '[]') FROM por_barbero) AS "porBarbero"
     FROM rango r
-  `, [unidad, zonaHoraria]);
+  `, parametros);
   res.json(panel);
 };
 
